@@ -73,6 +73,43 @@ func buy_trait(id: String) -> String:
 	return ""
 
 
+## Trading Post: sell `count` of a material from the stash for gold. Returns gold earned (0 = nothing sold).
+func sell_item(id: String, count := 1) -> int:
+	var have := int(stash.get(id, 0))
+	if not TradeData.can_sell(id) or have <= 0 or count <= 0:
+		return 0
+	var n := mini(count, have)
+	var earned := TradeData.sell_price(id) * n
+	stash[id] = have - n
+	if int(stash[id]) <= 0:
+		stash.erase(id)
+	gold += earned
+	save()
+	return earned
+
+
+## Sell every sellable material at once. Essence Orbs and anything without a price are kept.
+func sell_all() -> int:
+	var total := 0
+	for id in stash.keys():
+		if TradeData.can_sell(str(id)):
+			total += sell_item(str(id), int(stash[id]))
+	return total
+
+
+## Trading Post: buy one supply (see TradeData.BUY_STOCK) into the stash. Returns "" on success, else why not.
+func buy_supply(id: String) -> String:
+	if not TradeData.BUY_STOCK.has(id):
+		return "Not for sale."
+	var price := int(TradeData.BUY_STOCK[id])
+	if gold < price:
+		return "Not enough gold (%d needed)." % price
+	gold -= price
+	stash[id] = int(stash.get(id, 0)) + 1
+	save()
+	return ""
+
+
 ## Tax day: the month's last expedition is used up. Pay now or the collector comes.
 func tax_is_due() -> bool:
 	return expeditions_left <= 0

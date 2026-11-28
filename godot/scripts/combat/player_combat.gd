@@ -39,6 +39,7 @@ var _swing_dir := Vector2.RIGHT
 
 
 var _race: Dictionary = {}
+var enabled := true            # false in town (no fighting on the map): blocks LMB, RMB and the Q skill
 
 
 func _ready() -> void:
@@ -54,6 +55,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not enabled:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			light_attack()
@@ -65,7 +68,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Returns false while the cooldown is running.
 func light_attack() -> bool:
-	if _light_left > 0.0 or _player.dead:
+	if not enabled or _light_left > 0.0 or _player.dead:
 		return false
 	_light_left = float(_race.get("cooldown", LIGHT_COOLDOWN)) * maxf(0.4, 1.0 - RacialSystem.stat("cooldown"))
 	_swing_dir = _player.facing
@@ -76,7 +79,7 @@ func light_attack() -> bool:
 
 ## Returns false while the cooldown is running.
 func roar() -> bool:
-	if _roar_left > 0.0 or _player.dead:
+	if not enabled or _roar_left > 0.0 or _player.dead:
 		return false
 	_roar_left = ROAR_COOLDOWN
 	_guard_left = ROAR_GUARD_TIME

@@ -1,131 +1,632 @@
-extends Control
-## Raphdonia, the menu version (the fallback while the explore map is built). Rules: docs/design/hub.md.
-##   - A month is HubData.EXPEDITIONS_PER_MONTH trips into the cave; each trip is counted when you walk in.
-##   - After the last one the Cave Mouth is locked and the tax is due. Pay it to start the next month.
-##   - Arriving on tax day without enough gold brings the collector at once (Game Over): with no trips left
-##     you cannot earn more, so walking to the office would only drag it out.
-##   - Healing and the torch warn before a purchase would leave you short of the tax.
+extends Node2D
+## Raphdonia: the walkable explore map (docs/design/hub.md). The calm place between expeditions.
+##   - One map of TownData.COLS x ROWS tiles, dusk colours, warm lamplight in town, cold blue at the Cave Mouth.
+##   - Walk with WASD; walk up to a door and press E. No attacking, no fog, no timer, no enemies.
+##   - A month is HubData.EXPEDITIONS_PER_MONTH trips; the Cave Mouth locks after the last one and the tax is due.
+##   - Arriving on tax day with less gold than the tax brings the collector at once (Game Over).
+## The old button menu is kept as scenes/hub_menu.tscn (same rules) in case this scene ever breaks.
+## Everything drawn here is a code placeholder; real art comes from docs/MAP_PROMPTS.md section 4.
 
-var _info: Label
-var _msg: Label
-var _tax_btn: Button
-var _heal_btn: Button
-var _torch_btn: Button
-var _enter_btn: Button
-var _pending := ""          # a purchase waiting for a second click because it would leave you short of the tax
+const TILE := TownData.TILE
+
+var player: Player
+var _hud: HudBar
+var _panel: BuildingPanel
+var _prompt: Label
+var _near: Dictionary = {}          # the building whose zone the player stands in ({} = none)
+var _open_building: Dictionary = {}
+var _pending := ""                  # a purchase waiting for a second click (it would leave you short of the tax)
+var _banner: Label
+var _t := 0.0
+var _leaving := false
+var _talk := ""                    # a line an NPC just said; shown for a moment instead of the [E] prompt
+var _talk_left := 0.0
+var _blocked := {}                  # Vector2i -> true: tiles you cannot walk onto (buildings, trees)
+var _decor: Array = []              # [{pos: Vector2, kind: "tree" | "lamp" | "rock" | "flower"}]
+var _art := {}                      # building id -> Texture2D, for buildings that have a picture
 
 
 func _ready() -> void:
-	if GameState.collector_waiting():
+	if GameState.collector_waiting():          # arriving on tax day without the gold
 		_collector_comes()
 		return
-	AudioManager.play_music("town")          # warm and quiet: the one calm place
-	UI.background(self)
-	UI.label(self, "RAPHDONIA", 40, 56, Color("9fd8ff"))
-	_info = UI.label(self, "", 125, 26, Color.WHITE)
-	_msg = UI.label(self, "", 600, 22, Color("ffe28a"))
-	_tax_btn = UI.button(self, "", 235, _pay_tax)
-	_heal_btn = UI.button(self, "", 295, _heal)
-	_torch_btn = UI.button(self, "", 355, _upgrade_torch)
-	UI.button(self, "%s Traits" % str(Traits.racial(GameState.race)["name"]), 415, _open_traits)
-	_enter_btn = UI.button(self, "", 495, _enter_labyrinth)
-	_refresh()
+	AudioManager.play_music("town")            # warm and quiet: the one calm place
+	_build_world()
+	_spawn_player()
+	_build_ui()
+	_fade_in()
+	queue_redraw()
 
 
-func _refresh() -> void:
-	var due := GameState.tax_is_due()
-	var short := GameState.gold < GameState.tax()
-	_info.text = "%s   Month %d   HP %d/%d   Gold %d\nTax due: %d%s   Trips left: %d / %d   Torch: %d" % [
-		str(Races.get_race(GameState.race)["name"]), GameState.month, GameState.hp, GameState.max_hp,
-		GameState.gold, GameState.tax(), "  !" if short else "", GameState.expeditions_left,
-		HubData.EXPEDITIONS_PER_MONTH, GameState.torch_radius]
-	_info.add_theme_color_override("font_color", Color("ff7a7a") if short and due else Color.WHITE)
-	_tax_btn.text = "Pay Tax (%dg)" % GameState.tax() if due else "Pay Tax (after your last trip)"
-	_tax_btn.disabled = not due
-	_heal_btn.text = "Heal (+%d HP, %dg)" % [HubData.HEAL_AMOUNT, HubData.HEAL_COST]
-	_heal_btn.disabled = GameState.hp >= GameState.max_hp
-	_torch_btn.text = "Upgrade Torch (%dg)" % HubData.TORCH_COST if GameState.torch_radius < HubData.TORCH_MAX else "Torch (maxed)"
-	_torch_btn.disabled = GameState.torch_radius >= HubData.TORCH_MAX
-	_enter_btn.text = "Enter Labyrinth" if not due else "The collector is waiting."
-	_enter_btn.disabled = due
+# ------------------------------------------------------------------ world
+func _build_world() -> void:
+	for b: Dictionary in TownData.BUILDINGS:
+		var path := str(b.get("art", ""))
+		if path != "" and ResourceLoader.exists(path):
+			_art[b["id"]] = load(path)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 424242                          # the same trees every visit
+	var keep_clear := {}                       # tiles near doors and paths that decorations must not cover
+	for b: Dictionary in TownData.BUILDINGS:
+		var r := TownData.footprint(b)
+		for x in range(r.position.x, r.end.x):
+			for y in range(r.position.y, r.end.y):
+				_blocked[Vector2i(x, y)] = true
+		var d: Vector2i = b["door"]
+		for x in range(d.x - 2, d.x + 3):
+			for y in range(d.y - 1, d.y + 4):
+				keep_clear[Vector2i(x, y)] = true
+	for x in range(TownData.START_TOWN.x - 6, TownData.START_TOWN.x + 7):
+		for y in range(TownData.START_TOWN.y - 4, TownData.START_TOWN.y + 6):
+			keep_clear[Vector2i(x, y)] = true
+	for x in range(TownData.START_CAVE.x - 3, TownData.START_CAVE.x + 4):
+		for y in range(1, 8):
+			keep_clear[Vector2i(x, y)] = true
+	# trees on the edges and scattered; rocks and flowers are walk-through
+	for i in 140:
+		var t := Vector2i(rng.randi_range(1, TownData.COLS - 2), rng.randi_range(1, TownData.ROWS - 2))
+		if keep_clear.has(t) or _blocked.has(t):
+			continue
+		var edge := t.x < 3 or t.x > TownData.COLS - 4 or t.y < 3 or t.y > TownData.ROWS - 4
+		var kind := "tree" if (edge or rng.randf() < 0.35) else ("rock" if rng.randf() < 0.4 else "flower")
+		if kind == "tree":
+			_blocked[t] = true
+		_decor.append({"pos": Vector2(t * TILE) + Vector2(TILE, TILE) / 2.0, "kind": kind})
+	# lamps beside every door
+	for b: Dictionary in TownData.BUILDINGS:
+		var d: Vector2i = b["door"]
+		_decor.append({"pos": Vector2((d.x + 2) * TILE, d.y * TILE) + Vector2(16, 16), "kind": "lamp", "glow": b["glow"]})
+	# collision: the map edge and every blocked tile
+	for x in TownData.COLS:
+		_blocked[Vector2i(x, 0)] = true
+		_blocked[Vector2i(x, TownData.ROWS - 1)] = true
+	for y in TownData.ROWS:
+		_blocked[Vector2i(0, y)] = true
+		_blocked[Vector2i(TownData.COLS - 1, y)] = true
+	for t: Vector2i in _blocked:
+		var body := StaticBody2D.new()
+		var shape := CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = Vector2(TILE, TILE)
+		shape.shape = rect
+		body.position = Vector2(t * TILE) + Vector2(TILE, TILE) / 2.0
+		body.add_child(shape)
+		add_child(body)
+
+
+func _spawn_player() -> void:
+	player = Player.new()
+	var from_cave := not GameState.last_run.is_empty()
+	var tile := TownData.START_CAVE if from_cave else TownData.START_TOWN
+	player.position = Vector2(tile * TILE) + Vector2(TILE, TILE) / 2.0
+	add_child(player)
+	player.combat.enabled = false                # no fighting in town
+	player.racial.visible = false                # the calm place: no aura, tattoo glow or spirit motes
+	var cam := FollowCamera.new()
+	player.add_child(cam)
+	cam.set_bounds(Rect2i(0, 0, TownData.COLS * TILE, TownData.ROWS * TILE))
+	GameState.last_run = {}                      # the next visit from New Game starts in the square again
+
+
+# ------------------------------------------------------------------ UI
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 30
+	add_child(layer)
+	_hud = HudBar.new()
+	layer.add_child(_hud)
+	_prompt = Label.new()
+	_prompt.add_theme_font_size_override("font_size", 24)
+	_prompt.add_theme_color_override("font_color", Color("ffe28a"))
+	_prompt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_prompt.add_theme_constant_override("outline_size", 6)
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.size = Vector2(700, 36)
+	_prompt.position = Vector2(290, 600)
+	layer.add_child(_prompt)
+	_banner = Label.new()
+	_banner.add_theme_font_size_override("font_size", 56)
+	_banner.add_theme_color_override("font_color", Color("ffe28a"))
+	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_banner.add_theme_constant_override("outline_size", 10)
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.size = Vector2(1280, 80)
+	_banner.position = Vector2(0, 220)
+	_banner.modulate.a = 0.0
+	layer.add_child(_banner)
+	_panel = BuildingPanel.new()
+	layer.add_child(_panel)
+	_panel.closed.connect(_on_panel_closed)
+	var hint := Label.new()
+	hint.text = "WASD walk    E interact    M mute"
+	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_color_override("font_color", Color(0.7, 0.78, 0.95, 0.7))
+	hint.position = Vector2(16, 690)
+	layer.add_child(hint)
+
+
+func _fade_in() -> void:
+	var cover := ColorRect.new()
+	cover.color = Color.BLACK
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	layer.add_child(cover)
+	add_child(layer)
+	var tw := create_tween()
+	tw.tween_property(cover, "color:a", 0.0, 0.4)
+	tw.tween_callback(layer.queue_free)
+
+
+func _banner_show(text: String, secs := 1.2) -> void:
+	_banner.text = text
+	var tw := create_tween()
+	tw.tween_property(_banner, "modulate:a", 1.0, 0.15)
+	tw.tween_interval(secs)
+	tw.tween_property(_banner, "modulate:a", 0.0, 0.4)
+
+
+# ------------------------------------------------------------------ drawing
+func _draw() -> void:
+	var w := TownData.COLS * TILE
+	var h := TownData.ROWS * TILE
+	# dusk grass with a slow top-to-bottom shade (cool near the cave, warm toward town)
+	for y in TownData.ROWS:
+		var k := float(y) / TownData.ROWS
+		var col := Color("1c2a2a").lerp(Color("2b3320"), k)
+		draw_rect(Rect2(0, y * TILE, w, TILE), col)
+	for x in TownData.COLS:                                    # faint tile grid so the ground reads as tiles
+		for y in TownData.ROWS:
+			if (x + y) % 2 == 0:
+				draw_rect(Rect2(x * TILE, y * TILE, TILE, TILE), Color(1, 1, 1, 0.012))
+	_draw_paths()
+	for d in _decor:
+		_draw_decor(d)
+	for b: Dictionary in TownData.BUILDINGS:
+		_draw_building(b)
+	# map edge fade so the world feels enclosed
+	draw_rect(Rect2(0, 0, w, 2 * TILE), Color(0, 0, 0, 0.35))
+	draw_rect(Rect2(0, h - 2 * TILE, w, 2 * TILE), Color(0, 0, 0, 0.35))
+
+
+func _draw_paths() -> void:
+	var path := Color("4a3a28")
+	var edge := Color("3a2e20")
+	var c := TownData.START_TOWN
+	# the main road: cave mouth south through the square to the barbarian camp, and west-east across it
+	# Roads follow the building doors (data/town.gd), so moving a building moves its road with it:
+	# a north-south main road from the Cave Mouth to the south camp, an east-west road across the square
+	# to both side camps, and a short spur from each town building and the Trading Post to the main roads.
+	var door := {}
+	for b: Dictionary in TownData.BUILDINGS:
+		door[b["id"]] = b["door"]
+	var mid_y: int = TownData.START_TOWN.y
+	var segs := [
+		[Vector2i(c.x, door["cave"].y), Vector2i(c.x, door["camp_barbarian"].y)],
+		[Vector2i(door["camp_human"].x, mid_y), Vector2i(door["camp_elf"].x, mid_y)],
+		[Vector2i(door["camp_human"].x, door["camp_human"].y), Vector2i(door["camp_human"].x, mid_y)],
+		[Vector2i(door["camp_elf"].x, door["camp_elf"].y), Vector2i(door["camp_elf"].x, mid_y)],
+		[Vector2i(door["tax"].x, door["tax"].y), Vector2i(door["tax"].x, mid_y)],
+		[Vector2i(door["healer"].x, door["healer"].y), Vector2i(door["healer"].x, mid_y)],
+		[Vector2i(door["torch"].x, mid_y), Vector2i(door["torch"].x, door["torch"].y)],
+		[Vector2i(door["altar"].x, mid_y), Vector2i(door["altar"].x, door["altar"].y)],
+		[Vector2i(door["altar"].x, door["altar"].y), Vector2i(door["trader"].x, door["trader"].y)],
+	]
+	for s: Array in segs:
+		var a: Vector2i = s[0]
+		var b: Vector2i = s[1]
+		var r := Rect2(Vector2(minf(a.x, b.x), minf(a.y, b.y)) * TILE, Vector2(absf(b.x - a.x) + 1, absf(b.y - a.y) + 1) * TILE)
+		r = r.grow_individual(TILE * 0.4 if a.y == b.y else TILE * 0.9, TILE * 0.4 if a.x == b.x else TILE * 0.9, TILE * 0.4 if a.y == b.y else TILE * 0.9, TILE * 0.4 if a.x == b.x else TILE * 0.9)
+		draw_rect(r.grow(3), edge)
+		draw_rect(r, path)
+	# town square
+	var sq := Rect2(Vector2(c.x - 3, c.y - 2) * TILE, Vector2(7, 5) * TILE)
+	draw_rect(sq.grow(3), edge)
+	draw_rect(sq, Color("55442f"))
+	draw_circle(Vector2(c * TILE) + Vector2(16, 16), 22, Color("3a2e20"))      # a well in the middle
+	draw_circle(Vector2(c * TILE) + Vector2(16, 16), 15, Color("1a2a44"))
+	draw_circle(Vector2(c * TILE) + Vector2(16, 16), 9, Color("3a6a9a"))
+
+
+func _draw_decor(d: Dictionary) -> void:
+	var p: Vector2 = d["pos"]
+	match d["kind"]:
+		"tree":
+			draw_circle(p + Vector2(0, 4), 15, Color(0, 0, 0, 0.3))
+			draw_rect(Rect2(p + Vector2(-3, 0), Vector2(6, 14)), Color("3a2a1a"))
+			draw_circle(p + Vector2(0, -6), 15, Color("17321f"))
+			draw_circle(p + Vector2(-5, -9), 10, Color("1f4228"))
+			draw_circle(p + Vector2(5, -3), 9, Color("1b3a24"))
+		"rock":
+			draw_circle(p + Vector2(0, 3), 9, Color(0, 0, 0, 0.25))
+			draw_circle(p, 8, Color("4a4f5a"))
+			draw_circle(p + Vector2(-2, -2), 5, Color("626878"))
+		"flower":
+			for i in 3:
+				var o := Vector2(cos(i * 2.1), sin(i * 2.1)) * 6.0
+				draw_circle(p + o, 2.2, [Color("d86a8a"), Color("e8c85a"), Color("8ab0e8")][i])
+		"lamp":
+			var glow: Color = d.get("glow", Color("ffb347"))
+			var flick := 0.85 + 0.15 * sin(_t * 5.0 + p.x)
+			draw_circle(p, 38.0 * flick, Color(glow.r, glow.g, glow.b, 0.08))
+			draw_circle(p, 22.0 * flick, Color(glow.r, glow.g, glow.b, 0.12))
+			draw_rect(Rect2(p + Vector2(-2, -4), Vector2(4, 18)), Color("2a2118"))
+			draw_circle(p + Vector2(0, -6), 4.5, Color(glow.r, glow.g, glow.b, 0.95))
+
+
+func _draw_building(b: Dictionary) -> void:
+	var r := TownData.footprint(b)
+	var rect := Rect2(Vector2(r.position) * TILE, Vector2(r.size) * TILE)
+	var glow: Color = b["glow"]
+	var near: bool = not _near.is_empty() and _near["id"] == b["id"]
+	if _art.has(b["id"]):
+		_draw_building_art(b, rect, glow, near)
+		return
+	draw_rect(Rect2(rect.position + Vector2(5, 7), rect.size), Color(0, 0, 0, 0.3))              # shadow
+	if b["id"] == "cave":
+		# a dark stone arch with a cold blue glow inside: the colour you just escaped
+		draw_rect(rect, b["wall"])
+		draw_rect(rect.grow(-6), b["roof"])
+		var mouth := Rect2(rect.position + Vector2(rect.size.x * 0.28, 22), Vector2(rect.size.x * 0.44, rect.size.y - 22))
+		draw_rect(mouth, Color("05060d"))
+		for i in 4:
+			draw_rect(mouth.grow(-i * 7), Color(glow.r, glow.g, glow.b, 0.06 + 0.02 * i + 0.03 * sin(_t * 2.0)))
+		draw_rect(Rect2(rect.position, Vector2(rect.size.x, 14)), Color("38476e"))
+		return
+	var camp := str(b["kind"]) == "traits"
+	if camp:
+		# camps read by colour AND silhouette: a tent-like triangle roof
+		var apex := rect.position + Vector2(rect.size.x / 2.0, -22)
+		draw_rect(Rect2(rect.position + Vector2(8, 26), rect.size - Vector2(16, 26)), b["wall"])
+		draw_colored_polygon(PackedVector2Array([apex, rect.position + Vector2(-6, 30), rect.position + Vector2(rect.size.x + 6, 30)]), b["roof"])
+		draw_rect(Rect2(rect.position + Vector2(rect.size.x / 2.0 - 12, rect.size.y - 34), Vector2(24, 34)), Color("0c0a10"))
+	else:
+		draw_rect(Rect2(rect.position + Vector2(0, 22), rect.size - Vector2(0, 22)), b["wall"])
+		draw_rect(Rect2(rect.position + Vector2(-5, 0), Vector2(rect.size.x + 10, 26)), b["roof"])
+		draw_rect(Rect2(rect.position + Vector2(rect.size.x / 2.0 - 12, rect.size.y - 34), Vector2(24, 34)), Color("3a2412"))
+		for wx in [0.2, 0.74]:                              # lit windows
+			draw_rect(Rect2(rect.position + Vector2(rect.size.x * wx, 38), Vector2(16, 14)), Color(glow.r, glow.g, glow.b, 0.9))
+	draw_circle(rect.position + Vector2(rect.size.x / 2.0, rect.size.y), 46.0 if near else 30.0, Color(glow.r, glow.g, glow.b, 0.10 if near else 0.05))
+	# the name floats over the roof
+	var f := ThemeDB.fallback_font
+	var nm := str(b["name"])
+	var sz := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+	draw_string(f, rect.position + Vector2((rect.size.x - sz.x) / 2.0, -(30.0 if camp else 8.0)), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.92))
+
+
+## A building drawn from its picture: the picture's bottom edge sits on the door row, centred on the door tile, so the
+## door in the art lines up with the E prompt. It is drawn at its own size (the footprint is only used for collision).
+func _draw_building_art(b: Dictionary, rect: Rect2, glow: Color, near: bool) -> void:
+	var tex: Texture2D = _art[b["id"]]
+	var sz := tex.get_size()
+	var door := TownData.door_world(b)
+	var pos := Vector2(door.x - sz.x / 2.0, door.y + TILE / 2.0 - sz.y)
+	draw_rect(Rect2(pos + Vector2(6, sz.y - 10), Vector2(sz.x - 6, 14)), Color(0, 0, 0, 0.28))     # ground shadow
+	draw_texture(tex, pos)
+	draw_circle(Vector2(door.x, door.y + 10), 46.0 if near else 30.0, Color(glow.r, glow.g, glow.b, 0.10 if near else 0.05))
+	var f := ThemeDB.fallback_font
+	var nm := str(b["name"])
+	var ts := f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
+	draw_string(f, Vector2(door.x - ts.x / 2.0, pos.y - 6.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, 0.92))
+
+
+# ------------------------------------------------------------------ interaction
+func _process(delta: float) -> void:
+	_t += delta
+	queue_redraw()
+	if _leaving or player == null:
+		return
+	if _panel.is_open():
+		_prompt.text = ""                      # the [E] hint is pointless (and ugly) under an open panel
+		player.velocity = Vector2.ZERO
+		# walking away closes the panel (movement is frozen, so this only triggers on a teleport or push)
+		if not _open_building.is_empty() and player.global_position.distance_to(TownData.door_world(_open_building)) > TownData.ZONE_RADIUS * 1.8:
+			_panel.close()
+		return
+	var best := {}
+	var best_d := TownData.ZONE_RADIUS
+	for b: Dictionary in TownData.BUILDINGS:
+		var d := player.global_position.distance_to(TownData.door_world(b))
+		if d < best_d:
+			best_d = d
+			best = b
+	if best != _near:
+		_near = best
+	if _talk_left > 0.0:
+		_talk_left -= delta
+		_prompt.text = _talk
+	else:
+		_prompt.text = "[E]  %s" % _near["name"] if not _near.is_empty() else ""
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _leaving or player == null:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if _panel.is_open():
+			_panel.close()
+			get_viewport().set_input_as_handled()
+		return                                                      # Esc on the map does nothing (no pause menu)
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
+		if _panel.is_open() or _near.is_empty():
+			return
+		_interact(_near)
+
+
+## Freeze the player and let `_process` stop the footstep sounds while a panel is up.
+func _set_frozen(v: bool) -> void:
+	player.set_physics_process(not v)
+	player.velocity = Vector2.ZERO
+
+
+func _interact(b: Dictionary) -> void:
+	_pending = ""
+	_open_building = b
+	match str(b["kind"]):
+		"cave":
+			_open_cave(b)
+		"tax":
+			_show_tax(b)
+		"heal":
+			_show_heal(b)
+		"torch":
+			_show_torch(b)
+		"altar":
+			_show_altar(b)
+		"traits":
+			_open_camp(b)
+		"trade":
+			_show_trade(b)
+
+
+func _on_panel_closed() -> void:
+	_open_building = {}
+	_pending = ""
+	_set_frozen(false)
+	_hud.refresh()
+
+
+func _show(b: Dictionary, subtitle: String, rows: Array) -> void:
+	AudioManager.play("click")
+	_set_frozen(true)
+	_panel.open(str(b["name"]), subtitle, rows)
+
+
+func _spent(msg := "") -> void:
 	GameState.save()
+	_hud.refresh()
+	if msg != "":
+		_panel.say(msg)
 
 
-func _say(s: String) -> void:
-	_msg.text = s
+# -- Cave Mouth
+func _open_cave(b: Dictionary) -> void:
+	var due := GameState.tax_is_due()
+	var rows := []
+	if due:
+		rows.append({"text": "The collector is waiting.", "enabled": false})
+	else:
+		rows.append({"text": "Enter the labyrinth", "enabled": GameState.hp > 0, "on_press": _enter_cave})
+	_show(b, "Trips left this month: %d / %d.   Giving up or dying also uses a trip." % [
+		GameState.expeditions_left, HubData.EXPEDITIONS_PER_MONTH], rows)
 
 
-func _collector_comes() -> void:
-	GameState.game_over_reason = "The collector was waiting. You owed %d gold and had only %d." % [GameState.tax(), GameState.gold]
-	AudioManager.play("collector")
-	get_tree().change_scene_to_file("res://scenes/game_over.tscn")
-
-
-func _open_traits() -> void:
-	get_tree().change_scene_to_file("res://scenes/traits_screen.tscn")
-
-
-func _enter_labyrinth() -> void:
+func _enter_cave() -> void:
 	if GameState.tax_is_due():
-		_say("The collector is waiting.")
+		_panel.say("The collector is waiting.")
 		return
 	if GameState.hp <= 0:
-		_say("You are too hurt to go in. Heal first.")
+		_panel.say("You are too hurt to go in. Heal first.")
 		return
 	if not GameState.use_expedition():
 		return
+	_leaving = true
+	AudioManager.play("door")
 	PlayerVisual.character = GameState.race
-	get_tree().change_scene_to_file("res://scenes/floor.tscn")
+	_fade_out_then("res://scenes/floor.tscn")
+
+
+# -- Tax Office
+func _show_tax(b: Dictionary) -> void:
+	var due := GameState.tax_is_due()
+	var rows := [{
+		"text": "Pay the tax (%dg)" % GameState.tax() if due else "Pay the tax (after your last trip)",
+		"enabled": due, "on_press": _pay_tax,
+		"note": "Tax due: %d    Your gold: %d" % [GameState.tax(), GameState.gold]}]
+	_show(b, "Month %d.   Trips left: %d / %d." % [GameState.month, GameState.expeditions_left, HubData.EXPEDITIONS_PER_MONTH], rows)
 
 
 func _pay_tax() -> void:
 	var err := GameState.pay_tax()
 	if err != "":
-		_say(err)
+		AudioManager.play("purchase_denied", -4.0)
+		_panel.say(err)
 		return
-	_say("Tax paid. Month %d begins. %d trips again." % [GameState.month, GameState.expeditions_left])
 	AudioManager.play("tax_paid")
-	_refresh()
+	_hud.refresh()
+	_show_tax(_open_building)
+	_banner_show("MONTH %d" % GameState.month)
 
 
-## True when buying something for `cost` would leave you unable to pay a tax you could pay now. The first click
-## only warns; the second click on the SAME item goes ahead.
-func _confirm_if_risky(key: String, cost: int) -> bool:
-	var risky := GameState.tax_is_due() or GameState.expeditions_left <= 1
-	if risky and GameState.gold >= GameState.tax() and GameState.gold - cost < GameState.tax() and _pending != key:
-		_pending = key
-		_say("That would leave you short of the tax (%d). Click again to buy anyway." % GameState.tax())
-		return false
-	_pending = ""
-	return true
+# -- Healer
+func _show_heal(b: Dictionary) -> void:
+	var full := GameState.hp >= GameState.max_hp
+	var rows := [{
+		"text": "Full health" if full else "Heal  +%d HP  (%dg)" % [HubData.HEAL_AMOUNT, HubData.HEAL_COST],
+		"enabled": not full, "on_press": _heal}]
+	_show(b, "HP %d / %d    Gold %d" % [GameState.hp, GameState.max_hp, GameState.gold], rows)
 
 
 func _heal() -> void:
 	if GameState.gold < HubData.HEAL_COST:
 		AudioManager.play("purchase_denied", -4.0)
-		_say("Not enough gold.")
-		return
-	if GameState.hp >= GameState.max_hp:
-		_say("Already at full health.")
+		_panel.say("Not enough gold.")
 		return
 	if not _confirm_if_risky("heal", HubData.HEAL_COST):
 		return
 	GameState.gold -= HubData.HEAL_COST
 	GameState.hp = mini(GameState.max_hp, GameState.hp + HubData.HEAL_AMOUNT)
 	AudioManager.play("heal")
-	_refresh()
+	_spent()
+	_show_heal(_open_building)
+
+
+# -- Torch Smith
+func _show_torch(b: Dictionary) -> void:
+	var maxed := GameState.torch_radius >= HubData.TORCH_MAX
+	var rows := [{
+		"text": "Torch is at its maximum" if maxed else "Upgrade torch  +%d  (%dg)" % [HubData.TORCH_STEP, HubData.TORCH_COST],
+		"enabled": not maxed, "on_press": _upgrade_torch}]
+	_show(b, "Torch radius %d / %d    Gold %d" % [GameState.torch_radius, HubData.TORCH_MAX, GameState.gold], rows)
 
 
 func _upgrade_torch() -> void:
 	if GameState.gold < HubData.TORCH_COST:
-		_say("Not enough gold.")
-		return
-	if GameState.torch_radius >= HubData.TORCH_MAX:
-		_say("Torch is at maximum.")
+		AudioManager.play("purchase_denied", -4.0)
+		_panel.say("Not enough gold.")
 		return
 	if not _confirm_if_risky("torch", HubData.TORCH_COST):
 		return
 	GameState.gold -= HubData.TORCH_COST
 	GameState.torch_radius = mini(HubData.TORCH_MAX, GameState.torch_radius + HubData.TORCH_STEP)
 	AudioManager.play("torch_upgrade")
-	_refresh()
+	_spent()
+	_show_torch(_open_building)
+
+
+## The first click only warns when the purchase would leave you short of a tax you could pay now.
+func _confirm_if_risky(key: String, cost: int) -> bool:
+	var risky := GameState.tax_is_due() or GameState.expeditions_left <= 1
+	if risky and GameState.gold >= GameState.tax() and GameState.gold - cost < GameState.tax() and _pending != key:
+		_pending = key
+		AudioManager.play("purchase_denied", -8.0)
+		_panel.say("That leaves you short of the tax (%d). Click again to buy anyway." % GameState.tax())
+		return false
+	_pending = ""
+	return true
+
+
+# -- Essence Altar (placeholder until the Essence system, CP7)
+func _show_altar(b: Dictionary) -> void:
+	var owned := 0
+	for id in GameState.stash:
+		if str(Items.get_item(id).get("kind", "")) == "essence":
+			owned += int(GameState.stash[id])
+	_show(b, "Essences are equipped here (coming soon).", [
+		{"text": "You carry %d Essence Orb%s." % [owned, "" if owned == 1 else "s"], "enabled": false,
+		 "note": "Bring orbs home from the cave. The Altar will turn them into skills."}])
+
+
+# -- Trading Post: sell monster materials from the stash for gold
+func _show_trade(b: Dictionary) -> void:
+	var rows := []
+	var any := false
+	for id in GameState.stash:
+		var key := str(id)
+		var have := int(GameState.stash[id])
+		if not TradeData.can_sell(key) or have <= 0:
+			continue
+		any = true
+		var price := TradeData.sell_price(key)
+		var nm := str(Items.get_item(key).get("name", key))
+		rows.append({"text": "Sell 1 %s   +%dg      (you have %d)" % [nm, price, have], "enabled": true,
+			"on_press": _sell_one.bind(key), "note": "Sell all %d for %dg" % [have, price * have]})
+	if any and TradeData.SELL_ALL_BUTTON:
+		rows.append({"text": "Sell ALL materials   +%dg" % TradeData.stash_value(GameState.stash), "enabled": true, "on_press": _sell_all})
+	if not any:
+		rows.append({"text": "You have nothing to sell.", "enabled": false,
+			"note": "Goblin ears, orc tusks and pelts you bring out of the cave can be sold here."})
+	var keep := int(GameState.stash.get("essence_orb", 0))
+	var sub := "The Trader buys monster parts.   Gold: %d" % GameState.gold
+	if keep > 0:
+		sub += "   (Essence Orbs are not for sale: the Altar needs them.)"
+	_show(b, sub, rows)
+
+
+func _sell_one(id: String) -> void:
+	var earned := GameState.sell_item(id, 1)
+	if earned <= 0:
+		return
+	AudioManager.play("stone_pickup", -2.0)
+	_hud.refresh()
+	_show_trade(_open_building)
+
+
+func _sell_all() -> void:
+	var earned := GameState.sell_all()
+	if earned <= 0:
+		return
+	AudioManager.play("tax_paid", -3.0)
+	_hud.refresh()
+	_show_trade(_open_building)
+
+
+# -- Race camps: your own camp sells traits, the others only talk
+func _open_camp(b: Dictionary) -> void:
+	if str(b["race"]) != GameState.race:
+		AudioManager.play("click", -6.0)
+		_talk = "%s: \"%s\"" % [b["npc"], TownData.NOT_FOR_YOU]
+		_talk_left = 2.2
+		_prompt.text = _talk
+		_open_building = {}
+		return
+	_show_camp(b)
+
+
+func _show_camp(b: Dictionary) -> void:
+	var rows := []
+	for t: Dictionary in Traits.for_race(GameState.race):
+		var id := str(t["id"])
+		var lvl := GameState.trait_level(id)
+		var cost := Traits.next_cost(GameState.race, id, lvl)
+		var label := "%s   Lv %d/%d" % [t["name"], lvl, int(t["max"])]
+		if cost < 0:
+			rows.append({"text": label + "   MAX", "enabled": false, "note": str(t["desc"])})
+		else:
+			rows.append({"text": "%s   -   %dg" % [label, cost], "enabled": true,
+				"on_press": _buy_trait.bind(id), "note": str(t["desc"])})
+	_show(b, "%s sells your %s.   Gold: %d" % [b["npc"], str(Traits.racial(GameState.race)["name"]), GameState.gold], rows)
+
+
+func _buy_trait(id: String) -> void:
+	var err := GameState.buy_trait(id)
+	if err != "":
+		AudioManager.play("purchase_denied", -4.0)
+		_panel.say(err)
+		return
+	AudioManager.play("upgrade", -2.0)
+	_hud.refresh()
+	_show_camp(_open_building)
+
+
+# ------------------------------------------------------------------ leaving / ending
+func _fade_out_then(path: String) -> void:
+	var cover := ColorRect.new()
+	cover.color = Color(0, 0, 0, 0)
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	layer.add_child(cover)
+	add_child(layer)
+	var tw := create_tween()
+	tw.tween_property(cover, "color:a", 1.0, 0.4)
+	tw.tween_callback(func() -> void: get_tree().change_scene_to_file(path))
+
+
+## The collector: a short dark beat, then Game Over. Not skippable, so it reads as a punishment.
+func _collector_comes() -> void:
+	GameState.game_over_reason = "The collector was waiting. You owed %d gold and had only %d." % [GameState.tax(), GameState.gold]
+	AudioManager.play("collector")
+	var cover := ColorRect.new()
+	cover.color = Color(0, 0, 0, 0)
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	layer.add_child(cover)
+	add_child(layer)
+	var tw := create_tween()
+	tw.tween_property(cover, "color:a", 1.0, 0.8)
+	tw.tween_callback(func() -> void: get_tree().change_scene_to_file("res://scenes/game_over.tscn"))

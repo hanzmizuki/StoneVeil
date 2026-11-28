@@ -10,6 +10,10 @@ func _ready() -> void:
 	if GameState.has_save():
 		UI.button(self, "Continue", 450, _continue)
 	UI.label(self, "WASD move   Mouse aim   LMB attack   RMB roar   Esc leave", 680, 16, Color("5577aa"))
+	# In a browser nothing can play until the first click, so say so. It disappears the moment sound is on.
+	if OS.has_feature("web") and not AudioManager.is_unlocked():
+		var hint := UI.label(self, "Click anywhere to turn the sound on", 620, 20, Color("ffe28a"))
+		AudioManager.unlocked.connect(hint.queue_free, CONNECT_ONE_SHOT)
 
 
 func _new_game() -> void:

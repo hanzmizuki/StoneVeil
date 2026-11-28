@@ -2,10 +2,12 @@ class_name Player
 extends CharacterBody2D
 ## Top-down player. WASD moves, collides with walls via CharacterBody2D.
 
-const BASE_SPEED := 180.0
+const BASE_SPEED := 180.0          # RUNNING speed (hold Shift). The whole game was balanced around this pace.
+const WALK_FACTOR := 0.6           # walking (WASD alone) is this share of the run speed: 108 px/s
 const RADIUS := 10.0
 
 var speed_mult := 1.0
+var running := false            # true while Shift is held AND the player is moving (read by PlayerVisual for the run animation)
 var facing := Vector2.DOWN
 var visual: PlayerVisual  # animations: visual.play_attack(dir), play_hurt(), play_death()
 var combat: PlayerCombat  # LMB slash, RMB roar (scripts/combat/player_combat.gd)
@@ -85,7 +87,9 @@ func _physics_process(delta: float) -> void:
 	if dead:
 		return
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	velocity = dir * BASE_SPEED * speed_mult * (1.0 + racial.speed_bonus())
+	running = dir != Vector2.ZERO and Input.is_physical_key_pressed(KEY_SHIFT)
+	var pace := 1.0 if running else WALK_FACTOR
+	velocity = dir * BASE_SPEED * pace * speed_mult * (1.0 + racial.speed_bonus())
 	move_and_slide()
 	var to_mouse := get_global_mouse_position() - global_position
 	if to_mouse.length() > 1.0:

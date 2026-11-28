@@ -103,25 +103,42 @@ Cave Mouth to the north, a camp for each race; walk up and press E, no fighting)
 Mood: **"back from the dark, but not safe"**: warm lamplight and quiet after the cold blue cave, with
 the Tax Office always looming.
 
-### Layout (about 40 x 22 tiles = 1280 x 704 world px, camera follows)
+### Layout (the map as BUILT: 40 x 26 tiles = 1280 x 832 world px, camera follows at 2x)
+
+This is the real layout from `godot/data/town.gd` (not the early sketch). Every box is drawn in code today, so each
+prompt below replaces one of them. Door = the tile you stand on to press E. Tile = 32 world px.
 
 ```
-+------------------------------------------------------------------------------+
-|                         [ CAVE MOUTH in a rock cliff ]                        |  north: you come out here
-|                                    | path                                    |
-|  [ HUMAN OATH SHRINE ]   +---------+-----------------+   [ ELF RUNE GROVE ]   |
-|   stone altar, banners   | Healer  TAX OFFICE  Smith |    tall trees, runes   |
-|        ---- path --------|      ( Essence Altar )    |-------- path ----      |
-|                          +---------+-----------------+                        |
-|                                    | path                                    |
-|                          [ BARBARIAN INK PIT ]                                |  south
-|                           tents, fire pit, totems                             |
-+------------------------------------------------------------------------------+
+        col 0                    20                      39
+ row 0  +----------------------------------------------------+
+        |   trees                                      trees |
+ row 3  |                  [ CAVE MOUTH  6x3 ]                |  north: you come OUT here
+        |                         | dirt road                 |
+ row 11 |                         |                           |
+ row 13 |             [TAX OFFICE] [HEALER]       (4x3 each)  |  warm orange / green roofs
+ row 14 | [HUMAN OATH SHRINE 5x3]   town square + well   [ELF RUNE GROVE 5x3]
+ row 15 |  west  ======= main east-west road =======  east   |
+ row 19 |             [TORCH SMITH][ESSENCE ALTAR]    \       |
+ row 21 |                         |             [TRADING POST 5x3]   <- NEW, south-east
+ row 24 |                [ BARBARIAN INK PIT 5x3 ]            |  south
+ row 25 +----------------------------------------------------+
 ```
-Raphdonia is a small walled block (about 16 x 8 tiles) in the middle. Each camp is about 8 x 6 tiles.
-Walking: town centre to any camp <= 4 s, Cave Mouth <= 3 s from town. Building and camp sizes are in
-tiles (1 tile = 32 world px). Ask for art **bigger than needed** (about 2x the world size); the slicer
-scales it down sharp, like the characters.
+
+| Place | Door tile (col,row) | Footprint (tiles) | Kind |
+|---|---|---|---|
+| Cave Mouth | 20, 3 | 6 x 3 | start an expedition |
+| Tax Office | 17, 13 | 4 x 3 | pay the tax (only on tax day) |
+| Healer | 23, 13 | 4 x 3 | heal for gold |
+| Torch Smith | 17, 19 | 4 x 3 | torch radius upgrade |
+| Essence Altar | 23, 19 | 4 x 3 | equip Essences (coming) |
+| **Trading Post (new)** | **29, 21** | **5 x 3** | **sell monster materials for gold** |
+| Human Oath Shrine (west) | 7, 14 | 5 x 3 | human's racial traits |
+| Elf Rune Grove (east) | 33, 14 | 5 x 3 | elf's racial traits |
+| Barbarian Ink Pit (south) | 20, 24 | 5 x 3 | barbarian's racial traits |
+
+Raphdonia itself is the cluster of four buildings round the square (about 12 x 10 tiles). Walking from the square:
+Cave Mouth 3.6 s, farthest camp 3.9 s, Trading Post about 3.6 s (at walking pace; Shift runs about 1.7x faster).
+Ask for art **bigger than needed** (about 2x the world size); it is scaled down sharp, like the characters.
 
 **TOWN STYLE** (paste first in every town / map prompt)
 ```
@@ -131,18 +148,40 @@ weathered wood and stone, dark grass and dirt paths, cool blue night shadows, cr
 no anti-aliasing, no blur, no text, no UI.
 ```
 
-### 4a. Whole explore map concept (mood + layout check)
+### 4a. Whole explore map (ONE image: paste this whole prompt)
+
+The first concept came out **isometric** (a tilted corner view). The game is a flat top-down grid, so this prompt
+says "straight down" three times and describes the layout as a compass, which image tools follow much better than
+coordinates. Use it as a **mood and layout reference** first; whole-map images can't be cut into game tiles.
+
 ```
-A small overworld map seen from above, filling the whole image. In the exact centre, a small walled
-mining town: a grim stone tax office with a tall dark tower in the middle, a healer's cottage on its
-left, a glowing forge on its right, a round stone altar with three glowing sockets in the town square.
-North edge: a dark cave mouth in a rock cliff with wooden mine beams and cold blue crystal light inside,
-a dirt path from it down to the town gate. West: a small human camp, a grey stone oath shrine with
-silver and blue banners and candles. East: an elf camp in a grove of tall trees with glowing green runes
-carved into the bark and hanging charms. South: a barbarian camp of hide tents around a fire pit, bone
-totems, red war paint on stones. Dirt paths connect every camp to the town. Dark grass, rocks, a few
-dead trees between them. No people.
+2D pixel art game map, seen STRAIGHT DOWN from directly above like a flat plan (NOT isometric, NOT angled, no
+perspective, no tilt), a wide rectangular overworld, dark-fantasy mining village at dusk, warm orange lamplight in
+the village and cold blue night around it, crisp hard square pixels, no anti-aliasing, no blur, no text, no UI,
+no people, no characters.
+
+Layout, exactly like a compass, all connected by brown dirt roads:
+- TOP CENTER (north): a dark cave mouth cut into a rocky cliff, wooden mine beams, a torch on each side, cold blue
+  crystal glow inside. A wide dirt road runs from it straight down to the village.
+- CENTER: a small village around a cobblestone square with a stone well in the middle. Around the square, four
+  buildings: top-left a grim stone tax office with a dark tower and a gold coin sign, top-right a small herbalist
+  cottage with green roof and a lit window, bottom-left a forge with a glowing orange furnace, bottom-right a round
+  stone altar with three glowing sockets and a floating blue crystal.
+- BOTTOM RIGHT (south-east), a short road off the main road: a busy trading post, a sturdy timber shop with a wide
+  lit window of hanging furs, goblin ears on strings and orc tusks on a rack, a hanging scale sign, stacked crates
+  and sacks, a covered wagon beside it, warm yellow lantern light.
+- LEFT (west): a human camp, a grey stone oath shrine on a low platform with silver and blue banners and candles.
+- RIGHT (east): an elf camp, a ring of tall trees with glowing green runes carved into the bark and hanging charms.
+- BOTTOM CENTER (south): a barbarian camp, three hide tents around a stone fire pit, bone totems, red war paint.
+Dark grass everywhere else with small rocks, flowers and a few dark trees, thicker trees along all four edges
+so the map feels enclosed.
 ```
+
+**If it still comes out angled**, add this line at the very start: `Orthographic top-down plan view, like a game
+level layout or a blueprint, every building drawn as its roof seen from above.` and remove the word "village".
+
+**Then make the real game art piece by piece** (4c to 4i below), uploading the whole-map image as the style
+reference so the colours match.
 
 ### 4b. Ground (tileable)
 One image each, **seamless tile, flat top-down**, no lighting baked in:
@@ -161,6 +200,7 @@ Prompt: `TOWN STYLE. <BUILDING>, single building, centered, flat solid #FF00FF b
 | Healer | a small crooked timber cottage, herb garden with pots, a mortar and pestle sign, one warm lit window, smoke from the chimney | 4x3 |
 | Torch Smith | an open-front forge with a stone furnace glowing orange, an anvil, a rack of torches and lanterns, a chimney with sparks | 4x3 |
 | Essence Altar | a round stone shrine on three steps, three empty glowing sockets in a ring, a small blue crystal floating above | 3x3 |
+| **Trading Post** (south-east, on the road to the camps) | a sturdy two-storey timber trading house with a wide lit shop window full of hanging furs, bundles of goblin ears on strings, and orc tusks on a rack; a big hanging scale sign over the door; crates and sacks stacked outside; a covered wagon cart beside it; warm yellow lantern light | 5x3 |
 | Cave Mouth (on the map, north edge, not in town) | a dark cave mouth in a rough rock cliff, wooden mine beams, a torch on each side, cold blue crystal glow deep inside, a warning sign | 4x4 |
 
 Variants to ask for later: **Tax Office with its door open and red light inside** (tax day), **Cave Mouth
@@ -185,6 +225,8 @@ background `#4F6066`, each figure about 140 px tall:
 | Healer | an old hunched woman with a grey shawl, a bundle of herbs and a small glass vial |
 | Torch smith | a burly bald man with a leather apron, soot on his arms, a hammer and a lit torch |
 | Altar keeper | a quiet hooded figure in deep blue robes, face hidden, glowing hands |
+
+| **Trader** | a cheerful stout merchant with a bushy red beard, a patched green coat and a wide hat, a heavy coin purse on his belt, a hand scale in one hand and a bundle of monster furs over his shoulder |
 
 The tax collector also gets a **WALK 6** row: he walks to the player when tax day comes.
 
@@ -220,6 +262,7 @@ Vitality: a red heart wrapped in a black tattoo line / a green rune / a silver o
 Might: a clenched fist / a sharp rune / a sword crest (3 variants)
 Swiftness: a running boot / a wind rune / a feather crest (3 variants)
 Materials: a pointed goblin ear, a curved orc tusk, a grey wolf pelt, a blue crystal shard
+Trading: a small hand scale / a coin purse / a stack of gold coins (3 icons for the Trading Post panel)
 ```
 
 ### Tips for the town

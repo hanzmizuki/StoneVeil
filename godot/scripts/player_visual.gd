@@ -405,6 +405,10 @@ func _process(delta: float) -> void:
 	_face(look_dir if look_dir is Vector2 else p.velocity)
 	var moving := p.velocity.length() > 10.0
 	var want := "walk" if moving else "idle"
+	# Shift = run: use the run strip when the character has one (the player does; monsters never set `running`)
+	var sprinting: bool = moving and bool(p.get("running")) and _sprite.sprite_frames.has_animation("run")
+	if sprinting:
+		want = "run"
 	var name := _anim_name(want)
 	if want != _state:
 		_state = want
@@ -422,8 +426,8 @@ func _process(delta: float) -> void:
 	if moving and _look().get("steps", true):
 		_step_timer -= delta
 		if _step_timer <= 0.0:
-			_step_timer = STEP_EVERY
 			AudioManager.play("step", -8.0)
+			_step_timer = STEP_EVERY * (0.62 if sprinting else 1.0)   # quicker steps when running
 	else:
 		_step_timer = 0.0
 

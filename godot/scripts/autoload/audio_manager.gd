@@ -58,6 +58,9 @@ var _last_ms := {}
 var _warned := {}
 var _unlocked := false
 
+## Emitted once, when the first click / key / touch lets the browser play sound.
+signal unlocked
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # keep working while the game is paused/hit-stopped
@@ -101,13 +104,32 @@ func _input(event: InputEvent) -> void:
 		return
 	if _unlocked:
 		return
-	if (event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed):
-		_unlocked = true
-		if _want_track != "":
-			_switch_to(_want_track)
+	if (event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed) 			or (event is InputEventScreenTouch and event.pressed):
+		_unlock()
+
+
+## Browsers only let a page make sound after a user gesture. The first click, key or touch lands here INSIDE that
+## gesture, so the Web Audio context is resumed first and then playback starts. Until then nothing is played (a
+## play() before the unlock stays silent in a browser and, worse, can leave the context suspended).
+func _unlock() -> void:
+	if _unlocked:
+		return
+	_unlocked = true
+	if OS.has_feature("web"):
+		# Godot resumes the context on the first gesture; poking the bus makes sure it is awake and not muted.
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), GameState.muted)
+	if _want_track != "":
+		_switch_to(_want_track)
+	unlocked.emit()
+
+
+func is_unlocked() -> bool:
+	return _unlocked
 
 
 func play(id: String, volume_db := 0.0, pitch_jitter := -1.0) -> void:
+	if OS.has_feature("web") and not _unlocked:
+		return                      # a browser would play nothing before the first click; skip instead of piling up
 	if VARIANTS.has(id):
 		var list: Array = VARIANTS[id]
 		id = list[randi() % list.size()]
