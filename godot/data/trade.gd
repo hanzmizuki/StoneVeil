@@ -20,6 +20,21 @@ const SELL_PRICE := {
 
 const BUY_STOCK := {}
 
+## The shelf (buy side). Every expedition the Trader rolls SHOP_SLOTS different items from this pool:
+## weight = how often it shows up (relative), price in gold, qty = how many are on the shelf [min, max].
+const SHOP_SLOTS := 4
+const SHOP_POOL := {
+	"healing_potion": {"price": 25, "weight": 40, "qty": [2, 3]},
+	"healing_herb": {"price": 10, "weight": 30, "qty": [2, 4]},
+	"swift_tonic": {"price": 30, "weight": 25, "qty": [1, 2]},
+	"iron_draught": {"price": 35, "weight": 25, "qty": [1, 2]},
+	"essence_orb": {"price": 120, "weight": 6, "qty": [1, 1]},
+}
+
+
+static func shop_price(id: String) -> int:
+	return int(SHOP_POOL.get(id, {}).get("price", 0))
+
 const SELL_ALL_BUTTON := true   # show a "Sell all materials" row
 
 

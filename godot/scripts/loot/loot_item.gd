@@ -37,7 +37,7 @@ func _ready() -> void:
 	_label.label_settings = ls
 	var verb := "eat" if item.get("kind", "") == "potion" else "pick up"
 	var name_line := str(item.get("name", id)) + (" x%d" % count if count > 1 else "")
-	_label.text = "%s  (%s)\n%s\n[E] %s" % [name_line, item.get("rarity", ""), item.get("desc", ""), verb]
+	_label.text = "%s  (%s)\n%s\n[F] %s" % [name_line, item.get("rarity", ""), item.get("desc", ""), verb]
 	add_child(_label)
 	await get_tree().process_frame               # size is known after one frame
 	# above the player's head (the player stands on the item to read it; characters are ~50 px tall)

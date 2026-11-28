@@ -61,9 +61,9 @@ const BRANCHES := {
 const TRAITS := {
 	"barbarian": [
 		{
-			"id": "tat_surge", "name": "Ancestral Surge", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
-			"desc": "[Q] The tattoos blaze: +50% damage, +20% speed, -30% damage taken for a few seconds.",
-			"active": {"label": "Surge", "base_cd": 24.0, "cd_per_level": -3.0, "base_dur": 3.5, "dur_per_level": 1.5},
+			"id": "tat_surge", "name": "Unbreakable", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
+			"desc": "[Q] Ultimate. The tattoos blaze: nothing can hurt you and you hit 30% harder for 3 s (+0.75 s per level). Cooldown 40 s, 5 s less per level.",
+			"active": {"label": "Unbreakable", "base_cd": 40.0, "cd_per_level": -5.0, "base_dur": 3.0, "dur_per_level": 0.75},
 		},
 		{"id": "bb_cleave", "name": "Heavy Cleave", "max": 1, "branch": 0, "tier": 1,
 		 "desc": "The axe bites deeper. +20% damage.", "per_level": {"damage": 0.20}},
@@ -85,9 +85,9 @@ const TRAITS := {
 	],
 	"elf": [
 		{
-			"id": "shadow_veil", "name": "Shadow Veil", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
-			"desc": "[Q] Vanish. Enemies lose you, you move faster, and your next arrow strikes for double or more.",
-			"active": {"label": "Veil", "base_cd": 18.0, "cd_per_level": -2.0, "base_dur": 3.0, "dur_per_level": 1.0, "crit": 2.0, "crit_per_level": 0.5},
+			"id": "shadow_veil", "name": "Spirit Bloom", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
+			"desc": "[Q] Ultimate. The forest floods you: full heal and 100 max HP for 5 s (+1 s per level). When it ends you are full again at your normal max. Cooldown 45 s, 5 s less per level.",
+			"active": {"label": "Bloom", "base_cd": 45.0, "cd_per_level": -5.0, "base_dur": 5.0, "dur_per_level": 1.0},
 		},
 		{"id": "el_sight", "name": "Keen Sight", "max": 1, "branch": 0, "tier": 1,
 		 "desc": "Aim for the gaps. +15% arrow damage.", "per_level": {"arrow_damage": 0.15}},
@@ -107,9 +107,9 @@ const TRAITS := {
 	],
 	"human": [
 		{
-			"id": "aura_burst", "name": "Aura Burst", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
-			"desc": "[Q] Release your aura: a shockwave that damages and shoves back everything nearby.",
-			"active": {"label": "Burst", "base_cd": 14.0, "cd_per_level": -2.0, "radius": 90.0, "radius_per_level": 20.0, "dmg": 18.0, "dmg_per_level": 14.0},
+			"id": "aura_burst", "name": "Aura Release", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
+			"desc": "[Q] Ultimate. Let the aura out: 130% attack, top speed and 120 max HP for 6 s (+1 s per level). Ends full at your normal max. Cooldown 45 s, 5 s less per level.",
+			"active": {"label": "Release", "base_cd": 45.0, "cd_per_level": -5.0, "base_dur": 6.0, "dur_per_level": 1.0},
 		},
 		{"id": "hu_edge", "name": "Disciplined Edge", "max": 1, "branch": 0, "tier": 1,
 		 "desc": "Clean, practised cuts. +15% damage.", "per_level": {"damage": 0.15}},

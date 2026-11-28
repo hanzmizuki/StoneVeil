@@ -1,7 +1,7 @@
 extends Node2D
 ## Raphdonia: the walkable explore map (docs/design/hub.md). The calm place between expeditions.
 ##   - One map of TownData.COLS x ROWS tiles, dusk colours, warm lamplight in town, cold blue at the Cave Mouth.
-##   - Walk with WASD; walk up to a door and press E. No attacking, no fog, no timer, no enemies.
+##   - Walk with WASD; walk up to a door and press F. No attacking, no fog, no timer, no enemies.
 ##   - A month is HubData.EXPEDITIONS_PER_MONTH trips; the Cave Mouth locks after the last one and the tax is due.
 ##   - Arriving on tax day with less gold than the tax brings the collector at once (Game Over).
 ## The old button menu is kept as scenes/hub_menu.tscn (same rules) in case this scene ever breaks.
@@ -16,11 +16,12 @@ var _tree: TraitTree                # your own race's camp: the trait tree windo
 var _prompt: Label
 var _near: Dictionary = {}          # the building whose zone the player stands in ({} = none)
 var _open_building: Dictionary = {}
+var _trade_mode := "buy"            # Trading Post panel: "buy" (today's stock) or "sell"
 var _pending := ""                  # a purchase waiting for a second click (it would leave you short of the tax)
 var _banner: Label
 var _t := 0.0
 var _leaving := false
-var _talk := ""                    # a line an NPC just said; shown for a moment instead of the [E] prompt
+var _talk := ""                    # a line an NPC just said; shown for a moment instead of the [F] prompt
 var _talk_left := 0.0
 var _blocked := {}                  # Vector2i -> true: tiles you cannot walk onto (buildings, trees)
 var _decor: Array = []              # [{pos: Vector2, kind: "tree" | "lamp" | "rock" | "flower"}]
@@ -199,7 +200,7 @@ func _build_ui() -> void:
 	_tree.closed.connect(_on_panel_closed)
 	_tree.changed.connect(func() -> void: _hud.refresh())
 	var hint := Label.new()
-	hint.text = "WASD walk    E interact    M mute"
+	hint.text = "WASD walk    F interact    Tab bag    M mute"
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color(0.7, 0.78, 0.95, 0.7))
 	hint.position = Vector2(16, 690)
@@ -379,7 +380,7 @@ func _process(delta: float) -> void:
 	if _leaving or player == null:
 		return
 	if _any_open():
-		_prompt.text = ""                      # the [E] hint is pointless (and ugly) under an open panel
+		_prompt.text = ""                      # the [F] hint is pointless (and ugly) under an open panel
 		player.velocity = Vector2.ZERO
 		# walking away closes the panel (movement is frozen, so this only triggers on a teleport or push)
 		if not _open_building.is_empty() and player.global_position.distance_to(TownData.door_world(_open_building)) > TownData.ZONE_RADIUS * 1.8:
@@ -398,7 +399,7 @@ func _process(delta: float) -> void:
 		_talk_left -= delta
 		_prompt.text = _talk
 	else:
-		_prompt.text = "[E]  %s" % _near["name"] if not _near.is_empty() else ""
+		_prompt.text = "[F]  %s" % _near["name"] if not _near.is_empty() else ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -409,7 +410,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_any()
 			get_viewport().set_input_as_handled()
 		return                                                      # Esc on the map does nothing (no pause menu)
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
 		if _any_open() or _near.is_empty():
 			return
 		_interact(_near)
@@ -590,7 +591,10 @@ func _show_altar(b: Dictionary) -> void:
 
 # -- Trading Post: sell monster materials from the stash for gold
 func _show_trade(b: Dictionary) -> void:
-	var rows := []
+	if _trade_mode == "buy":
+		_show_shop(b)
+		return
+	var rows := [{"text": "<  Back to today's stock (buy)", "enabled": true, "on_press": _trade_switch.bind("buy")}]
 	var any := false
 	for id in GameState.stash:
 		var key := str(id)
@@ -607,11 +611,41 @@ func _show_trade(b: Dictionary) -> void:
 	if not any:
 		rows.append({"text": "You have nothing to sell.", "enabled": false,
 			"note": "Goblin ears, orc tusks and pelts you bring out of the cave can be sold here."})
-	var keep := int(GameState.stash.get("essence_orb", 0))
-	var sub := "The Trader buys monster parts.   Gold: %d" % GameState.gold
-	if keep > 0:
-		sub += "   (Essence Orbs are not for sale: the Altar needs them.)"
-	_show(b, sub, rows)
+	_show(b, "SELL: the Trader buys monster parts.   Gold: %d" % GameState.gold, rows)
+
+
+## Buy side: today's shelf (a new one every expedition, GameState.shop_today()).
+func _show_shop(b: Dictionary) -> void:
+	var rows := []
+	var stock := GameState.shop_today()
+	for id in stock:
+		var key := str(id)
+		var it := Items.get_item(key)
+		var left := int(stock[id])
+		var price := TradeData.shop_price(key)
+		if left <= 0:
+			rows.append({"text": "%s   -   sold out" % str(it.get("name", key)), "enabled": false, "note": str(it.get("desc", ""))})
+		else:
+			rows.append({"text": "Buy %s   %dg      (%d left)" % [str(it.get("name", key)), price, left],
+				"enabled": GameState.gold >= price, "on_press": _buy_shop.bind(key), "note": str(it.get("desc", ""))})
+	rows.append({"text": "Sell monster parts  >", "enabled": true, "on_press": _trade_switch.bind("sell")})
+	_show(b, "TODAY'S STOCK (new every expedition). Bought items go to your stash: pack them with Tab.   Gold: %d" % GameState.gold, rows)
+
+
+func _trade_switch(mode: String) -> void:
+	_trade_mode = mode
+	_show_trade(_open_building)
+
+
+func _buy_shop(id: String) -> void:
+	var err := GameState.buy_from_shop(id)
+	if err != "":
+		AudioManager.play("purchase_denied", -4.0)
+		_panel.say(err)
+		return
+	AudioManager.play("stone_pickup", -2.0)
+	_hud.refresh()
+	_show_trade(_open_building)
 
 
 func _sell_one(id: String) -> void:

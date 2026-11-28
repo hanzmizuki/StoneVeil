@@ -6,6 +6,8 @@ extends RefCounted
 ## kind      material = kept in the stash if you escape, spent on race upgrades (traits) later
 ##           potion   = used on the spot when picked up (so leave it if you're at full HP)
 ##           essence  = an unknown Essence for the Altar (CP7), kept in the stash if you escape
+##           consumable = bought at the Trading Post; pack it in your bag (Tab in town) and use it in the cave
+##                      use: {"heal": HP} and/or {"buff": {stat: amount}, "time": seconds}
 ## rarity    common / uncommon / rare / epic: sets the glow colour on the floor
 ## weight    bag slots it takes. The bag holds BAG_SIZE; a full bag means choosing what to leave.
 
@@ -36,8 +38,23 @@ const ITEMS := {
 	},
 	"healing_herb": {
 		"name": "Healing Herb", "kind": "potion", "rarity": "uncommon", "weight": 0,
-		"desc": "Eat it now: +20 HP.", "heal": 20,
+		"desc": "Eat it: +20 HP (on the floor you eat it at once; from the bag, press Use).", "heal": 20,
 		"color": Color("4fd17a"),
+	},
+	"healing_potion": {
+		"name": "Healing Potion", "kind": "consumable", "rarity": "uncommon", "weight": 1,
+		"desc": "Drink in the cave: +40 HP.", "use": {"heal": 40},
+		"color": Color("ff6b6b"),
+	},
+	"swift_tonic": {
+		"name": "Swift Tonic", "kind": "consumable", "rarity": "uncommon", "weight": 1,
+		"desc": "Drink in the cave: +25% speed for 30 s.", "use": {"buff": {"speed": 0.25}, "time": 30.0},
+		"color": Color("7dffb2"),
+	},
+	"iron_draught": {
+		"name": "Iron Draught", "kind": "consumable", "rarity": "rare", "weight": 1,
+		"desc": "Drink in the cave: take 25% less damage for 30 s.", "use": {"buff": {"damage_taken": 0.25}, "time": 30.0},
+		"color": Color("9fb4d8"),
 	},
 	"essence_orb": {
 		"name": "Essence Orb", "kind": "essence", "rarity": "epic", "weight": 1,

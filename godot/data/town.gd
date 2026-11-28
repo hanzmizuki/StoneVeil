@@ -2,7 +2,7 @@ class_name TownData
 extends RefCounted
 ## The explore map of Raphdonia (content only, team rule 2). Coordinates are in TILES (1 tile = 32 px).
 ## The map is COLS x ROWS tiles. Each building has a `door` tile (where you stand) and a `size` (its footprint
-## above the door). Walk into a building's zone and press E. See docs/design/hub.md.
+## above the door). Walk into a building's zone and press F. See docs/design/hub.md.
 ##
 ## kind: what pressing E does (handled in scripts/hub.gd)
 ##   cave   start an expedition (needs trips left)        tax    pay the tax (only on tax day)
@@ -42,7 +42,7 @@ const BUILDINGS := [
 ]
 
 const NOT_FOR_YOU := "Not for your kind."
-const ZONE_RADIUS := 56.0           # px from the door: standing this close shows the [E] prompt
+const ZONE_RADIUS := 56.0           # px from the door: standing this close shows the [F] prompt
 
 
 static func door_world(b: Dictionary) -> Vector2:

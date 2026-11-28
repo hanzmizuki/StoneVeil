@@ -1,7 +1,9 @@
 class_name PlayerRacial
 extends Node2D
 ## One child of Player. Owns everything racial that happens on the player:
-##   - the Q skill: Barbarian "Ancestral Surge", Human "Aura Burst", Elf "Shadow Veil"
+##   - the Q ultimate (root of the trait tree): Barbarian "Unbreakable" (immune), Human "Aura Release"
+##     (+30% damage, max speed, 120 HP), Elf "Spirit Bloom" (100 HP); temporary HP ends full at your normal max
+##   - timed buffs from items (add_item_buff: Swift Tonic, Iron Draught)
 ##   - timed buffs (damage / speed / damage_taken) and the Elf's stealth + next-arrow crit
 ##   - passive regeneration (Iron Will) and evasion (Elven Agility)
 ##   - the racial visuals: tattoo glow, aura, spirit glow (drawn in code, under the sprite)
@@ -22,6 +24,9 @@ var _t := 0.0
 var _burst_ring := 0.0
 var _burst_radius := 0.0
 var _player: Player
+var _immune_left := 0.0                 # Unbreakable
+var _temp_left := 0.0                   # Spirit Bloom / Aura Release raised max HP until this runs out
+var _item_buffs := {}                   # stat -> [amount, seconds left], from potions and tonics
 
 
 func _ready() -> void:
@@ -41,13 +46,27 @@ func cooldown_total() -> float:
 	return 0.0 if a.is_empty() else float(a["cooldown"])
 
 
-## Current value of an active buff stat (0 when none).
+## Current value of an active buff stat (0 when none): the ultimate's buff plus any item buff.
 func buff(stat: String) -> float:
-	return float(_buffs.get(stat, 0.0)) if _buff_left > 0.0 else 0.0
+	var v := float(_buffs.get(stat, 0.0)) if _buff_left > 0.0 else 0.0
+	if _item_buffs.has(stat):
+		v += float(_item_buffs[stat][0])
+	return v
 
 
 func speed_bonus() -> float:
-	return RacialSystem.stat("speed") + buff("speed")
+	var penalty: float = _player.skills.speed_penalty() if _player.skills != null else 0.0
+	return RacialSystem.stat("speed") + buff("speed") - penalty
+
+
+func is_immune() -> bool:
+	return _immune_left > 0.0
+
+
+## A potion or tonic: these stats for this many seconds (a second dose refreshes the time).
+func add_item_buff(stats: Dictionary, secs: float) -> void:
+	for k in stats:
+		_item_buffs[k] = [float(stats[k]), secs]
 
 
 ## Elf evasion: true when an incoming hit should be dodged.
@@ -67,36 +86,57 @@ func use_active() -> bool:
 	if a.is_empty() or _cd_left > 0.0 or _player.dead:
 		return false
 	_cd_left = float(a["cooldown"])
+	var dur := float(a["duration"])
 	match GameState.race:
-		"barbarian":
-			_buffs = {"damage": 0.5, "speed": 0.2, "damage_taken": 0.3}
-			_buff_left = float(a["duration"])
+		"barbarian":                                  # Unbreakable: nothing can hurt you, and you hit harder
+			_immune_left = dur
+			_buffs = {"damage": 0.3}
+			_buff_left = dur
 			AudioManager.play("surge", -1.0)
-		"human":
-			_aura_burst(a)
+		"human":                                      # Aura Release: attack 130%, max speed, 120 HP
+			_buffs = {"damage": 0.3, "speed": 0.5}
+			_buff_left = dur
+			_raise_max_hp(maxi(120, GameState.max_hp + 20), dur)
 			AudioManager.play("aura_burst", -2.0)
-		"elf":
-			stealthed = true
-			_buffs = {"speed": 0.25}
-			_buff_left = float(a["duration"])
-			_crit_ready = float(a["crit"])
-			AudioManager.play("shadow_veil", -2.0)
+		"elf":                                        # Spirit Bloom: 100 HP for a few seconds
+			_raise_max_hp(maxi(100, GameState.max_hp + 30), dur)
+			AudioManager.play("heal", -1.0)
+	_burst_radius = 70.0
+	_burst_ring = 1.0
 	skill_used.emit(str(a["label"]))
 	return true
 
 
-func _aura_burst(a: Dictionary) -> void:
-	_burst_radius = float(a["radius"])
-	_burst_ring = 1.0
-	for e in get_tree().get_nodes_in_group("enemies"):
-		var enemy := e as Node2D
-		if enemy != null and enemy.global_position.distance_to(_player.global_position) <= _burst_radius:
-			enemy.apply_hit(float(a["damage"]), _player.global_position, 360.0)
+## Temporary max HP, filled at once. When it ends you are full again at your normal max (see _end_temp_hp).
+func _raise_max_hp(to: int, dur: float) -> void:
+	GameState.max_hp = to
+	GameState.hp = to
+	_temp_left = dur
+
+
+func _end_temp_hp(full: bool) -> void:
+	_temp_left = 0.0
+	RacialSystem.apply_to_state()                     # back to race + traits max HP
+	GameState.hp = GameState.max_hp if full else mini(GameState.hp, GameState.max_hp)
+
+
+func _exit_tree() -> void:
+	if _temp_left > 0.0:                              # leaving the cave mid-ultimate never keeps the bonus
+		_end_temp_hp(false)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	_cd_left = maxf(0.0, _cd_left - delta)
+	_immune_left = maxf(0.0, _immune_left - delta)
+	if _temp_left > 0.0:
+		_temp_left -= delta
+		if _temp_left <= 0.0:
+			_end_temp_hp(not _player.dead)
+	for k in _item_buffs.keys():
+		_item_buffs[k][1] -= delta
+		if _item_buffs[k][1] <= 0.0:
+			_item_buffs.erase(k)
 	if _buff_left > 0.0:
 		_buff_left -= delta
 		if _buff_left <= 0.0:

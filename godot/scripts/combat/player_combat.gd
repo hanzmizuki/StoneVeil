@@ -62,8 +62,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			light_attack()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			roar()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
-		_player.racial.use_active()    # the racial skill (Surge / Aura Burst / Shadow Veil)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_Q:
+				_player.racial.use_active()     # the ultimate (root of the trait tree)
+			KEY_E:
+				_player.skills.cast("E")
+			KEY_R:
+				_player.skills.cast("R")
 
 
 ## Returns false while the cooldown is running.
@@ -71,10 +77,44 @@ func light_attack() -> bool:
 	if not enabled or _light_left > 0.0 or _player.dead:
 		return false
 	_light_left = float(_race.get("cooldown", LIGHT_COOLDOWN)) * maxf(0.4, 1.0 - RacialSystem.stat("cooldown"))
-	_swing_dir = _player.facing
+	_swing_dir = auto_aim(_player.facing)
 	_player.visual.play_attack(_swing_dir, str(_race.get("anim", LIGHT_ANIM)), int(_race.get("hit_frame", LIGHT_HIT_FRAME)))
 	light_started.emit()
 	return true
+
+
+## Ranged races lock on: an enemy near the mouse, or inside a narrow cone of the aim, becomes the target.
+## Melee races keep the raw aim. Returns the direction to shoot.
+func auto_aim(aim: Vector2) -> Vector2:
+	if _race.get("attack", "melee") != "ranged":
+		return aim
+	var mouse := _player.get_global_mouse_position()
+	var reach := float(_race.get("reach", 260.0))
+	var best: Node2D = null
+	var best_score := INF
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var enemy := e as Node2D
+		if enemy == null or not enemy.visible:
+			continue
+		var to_enemy := enemy.global_position - _player.global_position
+		if to_enemy.length() > reach:
+			continue
+		var near_mouse := enemy.global_position.distance_to(mouse)
+		var in_cone := absf(aim.angle_to(to_enemy)) <= deg_to_rad(Skills.AIM_CONE_DEG)
+		if near_mouse > Skills.AIM_MOUSE_RADIUS and not in_cone:
+			continue
+		var score := near_mouse if near_mouse <= Skills.AIM_MOUSE_RADIUS else 1000.0 + to_enemy.length()
+		if score < best_score:
+			best_score = score
+			best = enemy
+	return aim if best == null else (best.global_position - _player.global_position).normalized()
+
+
+## Elemental Arrow (elf R): play the charge animation; the arrow leaves on its release frame.
+func charge_shot() -> void:
+	_light_left = 0.6
+	_swing_dir = auto_aim(_player.facing)
+	_player.visual.play_attack(_swing_dir, "attack_charged", 2)
 
 
 ## Returns false while the cooldown is running.
@@ -111,6 +151,8 @@ func is_guarding() -> bool:
 func damage_multiplier() -> float:
 	var m := ROAR_GUARD_MULT if _guard_left > 0.0 else 1.0
 	m *= maxf(0.2, 1.0 - RacialSystem.stat("damage_taken") - _player.racial.buff("damage_taken"))
+	if _player.skills != null:
+		m *= _player.skills.guard_multiplier()      # Iron Guard / Shield Guard
 	return m
 
 
@@ -122,6 +164,15 @@ func outgoing_multiplier() -> float:
 func _on_swing_landed() -> void:
 	var dmg := LIGHT_DAMAGE * outgoing_multiplier()
 	if _race.get("attack", "melee") == "ranged":
+		var special: Dictionary = _player.skills.take_special_arrow() if _player.skills != null else {}
+		if not special.is_empty():                                # Elemental Arrow (elf R)
+			var el: Dictionary = special["element"]
+			Arrow.fire(_player.get_parent(), _player.global_position, _swing_dir,
+					dmg * (1.0 + RacialSystem.stat("arrow_damage")) * float(special["mult"]) * float(el["bonus"]),
+					float(el["knockback"]), float(_race.get("reach", 260.0)) * 1.3,
+					maxf(float(el["poison"]), RacialSystem.stat("poison")), int(special["pierce"]), true)
+			AudioManager.play("spit", -1.0)
+			return
 		var crit: float = _player.racial.consume_crit()          # Shadow Veil: the next arrow hits harder
 		var arrow_mult := 1.0 + RacialSystem.stat("arrow_damage")
 		var pierce := roundi(RacialSystem.stat("pierce"))           # Piercing Gale (trait tree)
@@ -129,6 +180,8 @@ func _on_swing_landed() -> void:
 				LIGHT_KNOCKBACK, float(_race.get("reach", 260.0)), RacialSystem.stat("poison"), pierce, crit > 1.0)
 		AudioManager.play("spit", -4.0)
 		return
+	if _player.skills != null:
+		dmg *= _player.skills.take_riposte()                       # Shield Guard: the swing after a block hits harder
 	var half_arc := deg_to_rad(LIGHT_ARC_DEG) / 2.0
 	var reach := float(_race.get("reach", LIGHT_REACH))
 	for e in get_tree().get_nodes_in_group("enemies"):
@@ -145,6 +198,10 @@ func _on_swing_landed() -> void:
 
 
 ## Quick camera shake (works with whichever Camera2D is active).
+func shake(strength: float, time: float) -> void:
+	_shake(strength, time)
+
+
 func _shake(strength: float, time: float) -> void:
 	var cam := get_viewport().get_camera_2d()
 	if cam == null:

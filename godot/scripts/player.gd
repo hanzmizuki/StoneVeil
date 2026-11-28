@@ -11,7 +11,8 @@ var running := false            # true while Shift is held AND the player is mov
 var facing := Vector2.DOWN
 var visual: PlayerVisual  # animations: visual.play_attack(dir), play_hurt(), play_death()
 var combat: PlayerCombat  # LMB slash, RMB roar (scripts/combat/player_combat.gd)
-var racial: PlayerRacial  # Q skill, buffs, tattoo/aura/spirit visuals (scripts/racial/player_racial.gd)
+var racial: PlayerRacial  # Q ultimate, buffs, tattoo/aura/spirit visuals (scripts/racial/player_racial.gd)
+var skills: PlayerSkills  # E and R skills + the skill bar (scripts/racial/player_skills.gd, data/skills.gd)
 var dead := false
 var _invuln := 0.0
 
@@ -33,8 +34,10 @@ func _ready() -> void:
 	add_child(racial)
 	visual = PlayerVisual.new()  # sprite, shadow, animations, footsteps
 	add_child(visual)
-	combat = PlayerCombat.new()  # needs visual and racial, so it is added last
+	combat = PlayerCombat.new()  # needs visual and racial
 	add_child(combat)
+	skills = PlayerSkills.new()  # E / R skills; reads combat, so it comes after it
+	add_child(skills)
 
 
 ## Death: plays the death animation and emits `died` when it finishes. Used by lethal hits and by the
@@ -58,7 +61,7 @@ func on_shot() -> void:
 
 ## Enemies call this. Honours the Roar guard, a short invulnerability after a hit, and death.
 func take_damage(amount: float, from := Vector2.ZERO) -> void:
-	if dead or _invuln > 0.0:
+	if dead or _invuln > 0.0 or racial.is_immune():   # Unbreakable (barbarian ultimate) ignores every hit
 		return
 	if racial.dodge():                      # Elven Agility: slip the blow completely
 		_invuln = 0.3

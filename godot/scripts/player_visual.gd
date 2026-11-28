@@ -406,7 +406,8 @@ func _process(delta: float) -> void:
 	var moving := p.velocity.length() > 10.0
 	var want := "walk" if moving else "idle"
 	# Shift = run: use the run strip when the character has one (the player does; monsters never set `running`)
-	var sprinting: bool = moving and bool(p.get("running")) and _sprite.sprite_frames.has_animation("run")
+	# p.get("running") is null on monsters, and bool(null) is an error, so compare instead of converting
+	var sprinting: bool = moving and p.get("running") == true and _sprite.sprite_frames.has_animation("run")
 	if sprinting:
 		want = "run"
 	var name := _anim_name(want)

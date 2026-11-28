@@ -17,6 +17,8 @@ var run_gold := 0           # gold picked up on the current expedition (lost if 
 var last_run := {}          # result of the last expedition for the result screen (not saved)
 var bag := {}               # items picked up on the current expedition, id -> count (lost if the player dies)
 var stash := {}             # items kept from escaped expeditions, id -> count (saved), see data/items.gd
+var shop_stock := {}        # Trading Post shelf: id -> how many are left (saved); rolled again every expedition
+var shop_key := ""          # which expedition the shelf was rolled for ("month-tripsleft")
 var expeditions_left := 3   # trips into the cave left this month (saved); at 0 the tax is due, see data/hub.gd
 var muted := false
 var game_over_reason := ""  # not saved; passed to the GameOver scene
@@ -40,6 +42,8 @@ func reset() -> void:
 	run_gold = 0
 	bag = {}
 	stash = {}
+	shop_stock = {}
+	shop_key = ""
 	expeditions_left = HubData.EXPEDITIONS_PER_MONTH
 	save()
 
@@ -113,6 +117,79 @@ func buy_supply(id: String) -> String:
 	return ""
 
 
+## Today's Trading Post shelf. A new one is rolled whenever the expedition count changes (every trip, every month).
+func shop_today() -> Dictionary:
+	var key := "%d-%d" % [month, expeditions_left]
+	if key != shop_key:
+		shop_key = key
+		shop_stock = {}
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		var pool: Array = TradeData.SHOP_POOL.keys()
+		for i in mini(TradeData.SHOP_SLOTS, pool.size()):
+			var total := 0
+			for id in pool:
+				total += int(TradeData.SHOP_POOL[id]["weight"])
+			var roll := rng.randi_range(1, total)
+			for id in pool:
+				roll -= int(TradeData.SHOP_POOL[id]["weight"])
+				if roll <= 0:
+					var q: Array = TradeData.SHOP_POOL[id]["qty"]
+					shop_stock[id] = rng.randi_range(int(q[0]), int(q[1]))
+					pool.erase(id)
+					break
+		save()
+	return shop_stock
+
+
+## Buy one from today's shelf into the stash. Returns "" on success, otherwise why not.
+func buy_from_shop(id: String) -> String:
+	var left := int(shop_today().get(id, 0))
+	if left <= 0:
+		return "Sold out."
+	var price := TradeData.shop_price(id)
+	if gold < price:
+		return "Not enough gold (%d needed)." % price
+	gold -= price
+	shop_stock[id] = left - 1
+	stash[id] = int(stash.get(id, 0)) + 1
+	save()
+	return ""
+
+
+## Move one item between the stash and the bag (town only). Returns "" on success.
+func pack(id: String) -> String:
+	if int(stash.get(id, 0)) <= 0:
+		return ""
+	var w := int(Items.get_item(id).get("weight", 1))
+	if Items.bag_used(bag) + w > Items.BAG_SIZE:
+		return "Bag full (%d/%d)." % [Items.bag_used(bag), Items.BAG_SIZE]
+	stash[id] = int(stash[id]) - 1
+	if int(stash[id]) <= 0:
+		stash.erase(id)
+	bag[id] = int(bag.get(id, 0)) + 1
+	save()
+	return ""
+
+
+func unpack(id: String) -> void:
+	if int(bag.get(id, 0)) <= 0:
+		return
+	bag[id] = int(bag[id]) - 1
+	if int(bag[id]) <= 0:
+		bag.erase(id)
+	stash[id] = int(stash.get(id, 0)) + 1
+	save()
+
+
+static func _int_dict(v: Variant) -> Dictionary:
+	var out := {}
+	if typeof(v) == TYPE_DICTIONARY:
+		for k in v:
+			out[str(k)] = int(v[k])
+	return out
+
+
 ## Tax day: the month's last expedition is used up. Pay now or the collector comes.
 func tax_is_due() -> bool:
 	return expeditions_left <= 0
@@ -152,7 +229,7 @@ func save() -> void:
 		"torch_radius": torch_radius, "equipped_essences": equipped_essences,
 		"floors_cleared": floors_cleared, "race": race,
 		"trait_levels": trait_levels, "base_max_hp": base_max_hp, "stash": stash,
-		"expeditions_left": expeditions_left,
+		"expeditions_left": expeditions_left, "bag": bag, "shop_stock": shop_stock, "shop_key": shop_key,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
@@ -190,6 +267,9 @@ func load_save() -> bool:
 	if typeof(st) == TYPE_DICTIONARY:
 		for k in st:
 			stash[str(k)] = int(st[k])   # JSON numbers come back as floats
+	bag = _int_dict(d.get("bag", {}))                 # what you packed in town (Tab) and carry into the cave
+	shop_stock = _int_dict(d.get("shop_stock", {}))
+	shop_key = str(d.get("shop_key", ""))
 	# old saves have no counter: they start a fresh month
 	expeditions_left = clampi(int(d.get("expeditions_left", HubData.EXPEDITIONS_PER_MONTH)), 0, HubData.EXPEDITIONS_PER_MONTH)
 	PlayerVisual.character = race

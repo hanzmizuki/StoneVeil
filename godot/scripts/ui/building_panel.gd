@@ -1,6 +1,6 @@
 class_name BuildingPanel
 extends Control
-## The small window that opens when you press E at a building. One class for every building: the owner
+## The small window that opens when you press F at a building. One class for every building: the owner
 ## (scripts/hub.gd) calls open(title, subtitle, rows) with a list of buttons and closes it with close().
 ## rows = [{"text": String, "enabled": bool, "on_press": Callable, "note": String (optional, small text under it)}]
 ## Esc or walking out of the zone closes it (the owner handles both). While it is open, movement is frozen.
@@ -101,6 +101,21 @@ func set_rows(rows: Array) -> void:
 			n.add_theme_color_override("font_color", Color("9fb3d9"))
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_rows_box.add_child(n)
+	_fit(rows)
+
+
+## Grow the window to fit its rows (a long shop list used to spill out of the bottom), centred on screen.
+func _fit(rows: Array) -> void:
+	var h := 0.0
+	for r: Dictionary in rows:
+		h += 46.0 + 8.0
+		if str(r.get("note", "")) != "":
+			h += 19.0 + 8.0
+	var total := clampf(_rows_box.position.y + h + 56.0, 420.0, 680.0)
+	_panel.size.y = total
+	_panel.position.y = maxf(20.0, (720.0 - total) / 2.0)
+	_rows_box.size.y = h
+	_msg.position.y = total - 44.0
 
 
 func say(s: String) -> void:

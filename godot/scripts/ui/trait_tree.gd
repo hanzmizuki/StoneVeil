@@ -233,7 +233,7 @@ func _refresh() -> void:
 	var root := int(t.get("branch", -1)) == -1
 	_card_name.text = str(t["name"])
 	if root:
-		_card_meta.text = "Racial skill  -  key Q  -  Lv %d/%d" % [lvl, int(t["max"])]
+		_card_meta.text = "Ultimate  -  key Q  -  Lv %d/%d" % [lvl, int(t["max"])]
 	else:
 		var br: Dictionary = Traits.BRANCHES[_race][int(t["branch"])]
 		_card_meta.text = "%s  -  Tier %s" % [str(br["name"]), ["", "I", "II", "III"][int(t["tier"])]]

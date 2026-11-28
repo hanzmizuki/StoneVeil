@@ -23,6 +23,7 @@ var _bag_label: Label
 var _msg_label: Label
 var _msg_t := 0.0
 var _rng := RandomNumberGenerator.new()
+var _in_run := false                   # a cave scene was entered and no run_result has been shown yet
 
 
 func _ready() -> void:
@@ -30,7 +31,7 @@ func _ready() -> void:
 	if not InputMap.has_action("interact"):
 		InputMap.add_action("interact")
 		var ev := InputEventKey.new()
-		ev.physical_keycode = KEY_E
+		ev.physical_keycode = KEY_F       # F = pick up / interact (E is a skill)
 		InputMap.action_add_event("interact", ev)
 	get_tree().node_added.connect(_on_node_added)
 
@@ -49,10 +50,13 @@ func _on_node_added(n: Node) -> void:
 ## Scene changes decide what happens to the bag.
 func _on_scene(scene: Node) -> void:
 	var path := scene.scene_file_path
+	if path.ends_with("floor.tscn") or path.ends_with("hub.tscn"):
+		_add_bag_window(scene, path.ends_with("hub.tscn"))
 	if path.ends_with("floor.tscn"):
-		GameState.bag = {}                 # a new expedition starts with an empty bag
-		_build_hud(scene)
+		_in_run = true
+		_build_hud(scene)                  # the bag keeps what you packed in town (Tab)
 	elif path.ends_with("run_result.tscn"):
+		_in_run = false
 		if bool(GameState.last_run.get("survived", false)):
 			for id in GameState.bag:
 				GameState.stash[id] = int(GameState.stash.get(id, 0)) + int(GameState.bag[id])
@@ -61,8 +65,10 @@ func _on_scene(scene: Node) -> void:
 			GameState.last_run["items_lost"] = GameState.bag.duplicate()
 		GameState.bag = {}
 		GameState.save()
-	elif path.ends_with("hub.tscn") and not GameState.bag.is_empty():
-		GameState.bag = {}                 # gave up with Esc: the labyrinth keeps it
+	elif path.ends_with("hub.tscn") and _in_run:
+		_in_run = false                    # straight from the cave to town = gave up with Esc: the labyrinth keeps the bag
+		GameState.bag = {}
+		GameState.save()
 
 
 func _on_enemy_died(e: Enemy) -> void:
@@ -148,6 +154,16 @@ func pick_up(it: LootItem) -> bool:
 	return true
 
 
+## Tab opens the bag: Pack / Unpack in town, Use / Drop in the cave (scripts/ui/bag_panel.gd).
+func _add_bag_window(scene: Node, town: bool) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = HUD_LAYER + 5
+	scene.add_child(layer)
+	var bag := BagPanel.new()
+	bag.in_town = town
+	layer.add_child(bag)
+
+
 func _build_hud(scene: Node) -> void:
 	_hud = CanvasLayer.new()
 	_hud.layer = HUD_LAYER
@@ -177,7 +193,7 @@ func _update_bag_label() -> void:
 	for id in GameState.bag:
 		var n := int(GameState.bag[id])
 		parts.append(str(Items.get_item(id).get("name", id)) + (" x%d" % n if n > 1 else ""))
-	_bag_label.text = "Bag %d/%d   %s" % [Items.bag_used(GameState.bag), Items.BAG_SIZE, "  ·  ".join(parts) if parts else "empty"]
+	_bag_label.text = "Bag (Tab) %d/%d   %s" % [Items.bag_used(GameState.bag), Items.BAG_SIZE, "  ·  ".join(parts) if parts else "empty"]
 
 
 func _say(text: String) -> void:
