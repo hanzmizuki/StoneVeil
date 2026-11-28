@@ -416,7 +416,5 @@ func _on_player_died() -> void:
 	_end_run(false)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel") and not _ended:
-		GameState.run_gold = 0      # giving up forfeits the loot
-		get_tree().change_scene_to_file("res://scenes/hub.tscn")
+## Esc is the pause menu now (scripts/autoload/pause_menu.gd). It used to give up the run and go straight to the Hub.
+## Leave through an exit portal, or die trying.

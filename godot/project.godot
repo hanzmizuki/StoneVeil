@@ -24,6 +24,7 @@ GameState="*res://scripts/autoload/game_state.gd"
 Keys="*res://scripts/autoload/keys.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
 LootManager="*res://scripts/loot/loot_manager.gd"
+PauseMenu="*res://scripts/autoload/pause_menu.gd"
 
 [display]
 

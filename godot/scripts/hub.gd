@@ -212,7 +212,7 @@ func _build_ui() -> void:
 
 func _refresh_hint() -> void:
 	if _hint != null and is_instance_valid(_hint):
-		_hint.text = "%s walk    %s interact    Tab bag    %s mute" % [Keys.movement_label(), Keys.label(KEY_F), Keys.label(KEY_M)]
+		_hint.text = "%s walk    %s interact    Tab bag    Esc menu    %s mute" % [Keys.movement_label(), Keys.label(KEY_F), Keys.label(KEY_M)]
 
 
 func _fade_in() -> void:
@@ -417,7 +417,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _any_open():
 			_close_any()
 			get_viewport().set_input_as_handled()
-		return                                                      # Esc on the map does nothing (no pause menu)
+		return                                                      # nothing open: not handled, so the pause menu (autoload) opens
 	if Keys.pressed(event, KEY_F):
 		if _any_open() or _near.is_empty():
 			return

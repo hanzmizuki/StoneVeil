@@ -21,7 +21,7 @@ to the Hub before the cave collapses. The tax collector does not wait.
 |---|---|
 | `W` `A` `S` `D` | Move |
 | Mouse | Aim (the player faces the cursor) |
-| `Esc` | Return to the Hub from the labyrinth |
+| `Esc` | Pause menu (Resume / Exit Game). Closes an open shop, bag or trait window first |
 
 Attack and Essence skills are planned and not bound yet.
 
