@@ -9,14 +9,19 @@ extends CanvasLayer
 ## handled), and the next Esc opens the menu.
 ##
 ## "Exit to Main Menu" goes back to the title screen (where the Exit Game button quits the program).
+## It exists in the Hub only. In the cave there is no way out of a run from this menu: you leave through an exit
+## portal or you die. The menu there is just a pause (Resume only), so a bad run cannot be abandoned for free.
 
 const ALLOWED := ["hub.tscn", "floor.tscn", "floor2.tscn"]
 const TITLE_SCENE := "res://scenes/title.tscn"
-const PANEL_SIZE := Vector2(400.0, 290.0)
+const PANEL_SIZE := Vector2(400.0, 290.0)          # Hub: Resume + Exit to Main Menu
+const PANEL_SIZE_CAVE := Vector2(400.0, 230.0)     # cave: Resume + the "no way out" line
 const BTN_SIZE := Vector2(320.0, 56.0)
 
 var _root: Control
+var _panel: Panel
 var _resume_btn: Button
+var _exit_btn: Button
 var _note: Label
 var _open := false
 var _scene: Node            # the scene that was running when the menu opened
@@ -50,7 +55,11 @@ func open() -> void:
 		return
 	_open = true
 	_scene = get_tree().current_scene
-	_note.visible = _in_cave()
+	var cave := _in_cave()
+	_exit_btn.visible = not cave                   # no leaving a run from the menu
+	_note.visible = cave
+	_panel.size = PANEL_SIZE_CAVE if cave else PANEL_SIZE
+	_panel.position = (Vector2(1280.0, 720.0) - _panel.size) / 2.0
 	_root.visible = true
 	get_tree().paused = true
 	_resume_btn.grab_focus()                       # Enter / Space work right away
@@ -80,13 +89,11 @@ func _can_open() -> bool:
 	return scene.get("_ended") != true and scene.get("_leaving") != true
 
 
-## Back to the title screen. Leaving the cave this way is giving up the run (the trip was already used when you
-## went in), so the loot and the bag are forfeited, the same rule the old Esc had. In the Hub nothing is lost.
+## Back to the title screen. Hub only: nothing is lost there. The button is hidden in the cave, and this refuses
+## anyway if something ever calls it there (Enter/Space on a hidden button cannot, but the guard costs nothing).
 func _on_exit() -> void:
 	if _in_cave():
-		GameState.run_gold = 0
-		GameState.bag = {}
-		GameState.save()
+		return
 	close()                                        # unpause BEFORE the scene changes
 	get_tree().change_scene_to_file(TITLE_SCENE)
 
@@ -108,6 +115,7 @@ func _build() -> void:
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(dim)
 	var panel := Panel.new()
+	_panel = panel
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color("12306a")
 	sb.set_border_width_all(2)
@@ -127,14 +135,14 @@ func _build() -> void:
 	panel.add_child(title)
 	var x := (PANEL_SIZE.x - BTN_SIZE.x) / 2.0
 	_resume_btn = _button(panel, "Resume", Vector2(x, 110.0), close)
-	_button(panel, "Exit to Main Menu", Vector2(x, 184.0), _on_exit)
-	_note = Label.new()                            # shown only in the cave: leaving there costs the loot
-	_note.text = "Leaving the cave now forfeits this trip's loot."
-	_note.add_theme_font_size_override("font_size", 15)
+	_exit_btn = _button(panel, "Exit to Main Menu", Vector2(x, 184.0), _on_exit)
+	_note = Label.new()                            # shown only in the cave, in the exit button's place
+	_note.text = "There is no way out but an exit, or death."
+	_note.add_theme_font_size_override("font_size", 16)
 	_note.add_theme_color_override("font_color", Color("ff9b9b"))
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_note.size = Vector2(PANEL_SIZE.x, 24.0)
-	_note.position = Vector2(0.0, 252.0)
+	_note.position = Vector2(0.0, 184.0)
 	panel.add_child(_note)
 
 

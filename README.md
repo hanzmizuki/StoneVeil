@@ -21,7 +21,7 @@ to the Hub before the cave collapses. The tax collector does not wait.
 |---|---|
 | `W` `A` `S` `D` | Move |
 | Mouse | Aim (the player faces the cursor) |
-| `Esc` | Pause menu (Resume / Exit to Main Menu). Closes an open shop, bag or trait window first. Leaving the cave this way forfeits the loot. "Exit Game" is on the title screen |
+| `Esc` | Pause menu. Closes an open shop, bag or trait window first. In the Hub: Resume / Exit to Main Menu. In the cave: Resume only, you leave through an exit portal or by dying. "Exit Game" is on the title screen |
 
 Attack and Essence skills are planned and not bound yet.
 
