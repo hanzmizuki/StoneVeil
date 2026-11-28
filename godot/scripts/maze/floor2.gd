@@ -219,7 +219,10 @@ func _place_props() -> void:
 		if name in Level2Map.SOLID_PROPS:
 			_solid_circle(sp.position + Vector2(0.0, -4.0), 10.0)
 		if Level2Map.GLOW_PROPS.has(name):
-			fog.add_glow(sp.position + Vector2(0.0, -8.0), float(Level2Map.GLOW_PROPS[name]))
+			# a crystal glows from exactly where it stands, so Fog.remove_glow(crystal.position) clears it when
+			# it is mined (Floor._collect_crystals); flames glow a little higher, at the fire
+			var lift := Vector2.ZERO if name == "crystal" else Vector2(0.0, -8.0)
+			fog.add_glow(sp.position + lift, float(Level2Map.GLOW_PROPS[name]))
 		match name:
 			"crystal":
 				_crystals.append(sp)            # Floor's _collect_crystals: walk into it for gold
