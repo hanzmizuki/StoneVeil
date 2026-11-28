@@ -146,6 +146,7 @@ var _step_timer := 0.0
 var _missing := false
 var _attack_dir := Vector2.RIGHT
 var _hit_done := true
+var _hit_frame := 0      # frame of the current attack where the weapon lands
 var _dir := "side"       # "side" (east/west, mirrored), "south" or "north"
 
 
@@ -281,18 +282,22 @@ func _build_slash() -> void:
 	add_child(_slash)
 
 
-func play_attack(dir: Vector2) -> void:
+## anim: which swing to play (falls back to "attack" if this character has no such strip).
+## hit_frame: frame where the weapon lands; -1 = the character's default (LOOKS).
+func play_attack(dir: Vector2, anim := "attack", hit_frame := -1) -> void:
 	if _sprite == null or _dead:
 		return
 	_locked = true
 	_state = "attack"
 	_face(dir)
-	_sprite.play(_anim_name("attack"))
+	var base := anim if _sprite.sprite_frames.has_animation(anim) else "attack"
+	_hit_frame = hit_frame if hit_frame >= 0 and base == anim else int(_look()["hit_frame"])
+	_sprite.play(_anim_name(base))
 	if _uses_side() and absf(dir.x) > 0.25:
 		_sprite.flip_h = dir.x < 0.0
 	_attack_dir = dir
 	_hit_done = false
-	if int(_look()["hit_frame"]) <= 0:
+	if _hit_frame <= 0:
 		_land_hit()
 
 
@@ -305,7 +310,7 @@ func _id() -> String:
 
 
 func _on_frame_changed() -> void:
-	var hit := mini(int(_look()["hit_frame"]), _sprite.sprite_frames.get_frame_count(_sprite.animation) - 1)
+	var hit := mini(_hit_frame, _sprite.sprite_frames.get_frame_count(_sprite.animation) - 1)
 	if _state == "attack" and not _hit_done and _sprite.frame >= hit:
 		_land_hit()
 
@@ -320,6 +325,31 @@ func _land_hit() -> void:
 		_slash.play("slash")
 	AudioManager.play("cleave")
 	attack_hit.emit()
+
+
+## The Roar pose. No roar strip exists, so this holds a frame of the attack strip (the barbarian's
+## raised-axe "hold" frame) and pulses the sprite. Swap in a real strip here if one is ever added.
+func play_roar(duration := 0.5) -> void:
+	if _sprite == null or _dead:
+		return
+	_locked = true
+	_state = "roar"
+	var anim := _anim_name("attack")
+	_sprite.play(anim)
+	_sprite.pause()
+	_sprite.set_frame_and_progress(mini(1, _sprite.sprite_frames.get_frame_count(anim) - 1), 0.0)
+	var base := _sprite.scale
+	var tween := create_tween()
+	tween.tween_property(_sprite, "scale", base * 1.12, duration * 0.3)
+	tween.tween_property(_sprite, "scale", base, duration * 0.7)
+	tween.finished.connect(_end_roar)
+
+
+func _end_roar() -> void:
+	if _state != "roar" or _dead:
+		return
+	_locked = false
+	_state = "idle"
 
 
 func play_hurt() -> void:
