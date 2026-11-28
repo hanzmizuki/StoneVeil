@@ -7,6 +7,7 @@ extends RefCounted
 ## speed     multiplier on Player.BASE_SPEED
 ## damage    multiplier on the base light-attack damage
 ## attack    "melee" = arc in front of the player, "ranged" = arrow toward the mouse
+## intro     optional cutscene video played once, right after choosing the race (scenes/cutscene.tscn)
 ## anim      attack strip to play, hit_frame = frame where the blow/arrow lands
 ## cooldown  seconds between light attacks, reach = melee arc reach in px
 
@@ -16,6 +17,7 @@ const RACES := {
 	"human": {
 		"name": "Human",
 		"blurb": "Balanced knight. Reliable sword slash, decent HP and speed.",
+		"intro": "res://assets/video/human_intro.ogv",   # motion-comic cutscene, made by tools/make_cutscene.py human
 		"hp": 100, "speed": 1.0, "damage": 1.0,
 		"attack": "melee", "anim": "attack", "hit_frame": 2, "cooldown": 0.40, "reach": 52.0,
 	},
@@ -28,6 +30,7 @@ const RACES := {
 	"barbarian": {
 		"name": "Barbarian",
 		"blurb": "Slow tank with a heavy axe smash. Hits hard, takes a beating.",
+		"intro": "res://assets/video/barbarian_intro.ogv",   # cutscene after picking this race (Ogg Theora); missing = no cutscene
 		"hp": 140, "speed": 0.85, "damage": 1.5,
 		# overhead smash (raise, hold, swing, axe hits the ground on frame 4); ~0.7 s, so the cooldown
 		# is longer than the swing. "attack_sweep" is the forward push that looked like a spear jab.

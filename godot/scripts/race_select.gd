@@ -224,7 +224,8 @@ func _choose(id: String) -> void:
 	AudioManager.play("upgrade", -4.0)
 	PlayerVisual.character = id
 	GameState.start_as(id)
-	get_tree().change_scene_to_file("res://scenes/hub.tscn")
+	# a race with an intro video plays it first (Cutscene skips itself if the file is not there yet)
+	Cutscene.play_then(str(Races.get_race(id).get("intro", "")), "res://scenes/hub.tscn")
 
 
 func _back() -> void:
