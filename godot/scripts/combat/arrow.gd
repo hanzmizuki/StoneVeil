@@ -65,6 +65,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		_hit.append(enemy)
 		enemy.apply_hit(_damage, _origin, _knockback)
+		AudioManager.play("arrow_hit", -4.0)
 		if _poison > 0.0 and enemy.has_method("add_poison"):
 			enemy.add_poison(_poison, POISON_TIME)
 		if _hit.size() > _pierce:

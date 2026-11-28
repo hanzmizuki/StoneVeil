@@ -2,7 +2,7 @@ extends Control
 
 
 func _ready() -> void:
-	AudioManager.start_ambient()  # starts after the first click/key (browser audio unlock)
+	AudioManager.play_music("menu")  # starts after the first click/key (browser audio unlock)
 	UI.background(self)
 	UI.label(self, "STONEVEIL", 130, 84, Color("9fd8ff"))
 	UI.label(self, "Survive the labyrinth. Pay the tax. Stay alive.", 240, 22, Color("6fb8e8"))

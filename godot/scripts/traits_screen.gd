@@ -13,6 +13,7 @@ var _cards: Array[Dictionary] = []   # {id, level_label, desc, button}
 
 
 func _ready() -> void:
+	AudioManager.play_music("town")
 	UI.background(self)
 	var info := Traits.racial(GameState.race)
 	var title := str(info["name"]).to_upper()
@@ -99,10 +100,10 @@ func _buy(id: String) -> void:
 	var err := GameState.buy_trait(id)
 	if err != "":
 		_msg.text = err
-		AudioManager.play("hurt", -8.0)
+		AudioManager.play("purchase_denied", -4.0)
 	else:
 		_msg.text = ""
-		AudioManager.play("absorb", -4.0)
+		AudioManager.play("upgrade", -2.0)
 	_refresh()
 
 

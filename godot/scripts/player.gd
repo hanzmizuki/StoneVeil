@@ -63,7 +63,7 @@ func take_damage(amount: float, from := Vector2.ZERO) -> void:
 		var tw0 := create_tween()
 		tw0.tween_property(visual, "modulate:a", 0.3, 0.06)
 		tw0.tween_property(visual, "modulate:a", 1.0, 0.15)
-		AudioManager.play("lunge", -10.0)
+		AudioManager.play("dodge", -4.0)
 		return
 	var dmg := maxi(1, roundi(amount * combat.damage_multiplier()))
 	GameState.hp = maxi(0, GameState.hp - dmg)

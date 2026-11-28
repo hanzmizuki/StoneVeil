@@ -41,13 +41,14 @@ func set_open(v: bool) -> void:
 		return
 	is_open = v
 	if v:
-		AudioManager.play("absorb", -2.0)
+		AudioManager.play("portal_open", -3.0)
 		opened.emit()
 	queue_redraw()
 
 
 func check_enter(player_pos: Vector2) -> bool:
 	if is_open and player_pos.distance_to(global_position) <= RADIUS:
+		AudioManager.play("portal_enter", -2.0)
 		entered.emit()
 		return true
 	return false

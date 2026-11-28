@@ -1,37 +1,62 @@
 extends Node
 ## Autoload "AudioManager". Everyone else only calls:
-##   AudioManager.play("hit")            one-shot SFX (pooled, slight pitch variation)
-##   AudioManager.start_ambient()        looping cave ambience
-##   AudioManager.set_muted(true)        mute everything (also bound to the M key)
+##   AudioManager.play("hit")                one-shot SFX (pooled, slight pitch variation)
+##   AudioManager.voice("goblin", "hurt")    a monster's OWN sound (goblin_hurt.wav), falls back to a generic one
+##   AudioManager.play_music("town")         a looping track with a 1 s crossfade: cave, town, boss, menu
+##   AudioManager.start_ambient()            = play_music("cave")   (kept so old calls still work)
+##   AudioManager.stop_ambient()             fade the music out
+##   AudioManager.set_muted(true)            mute everything (also bound to the M key)
 ##
-## SFX ids (files in res://assets/audio/sfx/, regenerate with tools/make_sfx.py):
-##   step (random of step_1..3), cleave, hit, roar, hurt, armor_hit, death,
-##   aggro_swarmer, aggro_brute, telegraph, lunge, spit, spit_hit, enemy_death,
-##   stone_pickup, essence_pickup, absorb, shatter, skill_ready, torch_upgrade,
-##   heal, collapse_tick, boss_intro, boss_slam, click, low_hp
+## Files: res://assets/audio/sfx/<id>.wav and music/<track>.wav. Regenerate with
+##   python tools/make_sfx.py && python tools/make_sfx2.py
+## A new monster only needs <monster>_aggro / _hurt / _death / _attack .wav files: voice() finds them by name.
 
 const SFX_DIR := "res://assets/audio/sfx/"
-const AMBIENT_PATH := "res://assets/audio/music/ambient_cave.wav"
+const MUSIC_DIR := "res://assets/audio/music/"
+const TRACKS := {                  # track name -> file, music volume in dB
+	"cave": ["ambient_cave.wav", 0.0],
+	"town": ["town_ambient.wav", 0.0],
+	"boss": ["boss_music.wav", -1.0],
+	"menu": ["menu_music.wav", 0.0],
+}
+const FADE_TIME := 1.0
 const POOL_SIZE := 12
 const MIN_REPEAT_MS := 40          # same id can't retrigger faster than this (stops stacking)
 const DEFAULT_JITTER := 0.05       # +/-5% pitch
-const NO_JITTER := ["telegraph", "skill_ready", "click", "low_hp", "boss_intro"]
+const NO_JITTER := ["telegraph", "skill_ready", "click", "low_hp", "boss_intro", "tax_paid", "collector", "upgrade",
+		"portal_open", "purchase_denied"]
 const VARIANTS := {"step": ["step_1", "step_2", "step_3"]}
 const IDS := [
 	"step_1", "step_2", "step_3", "cleave", "hit", "roar", "hurt", "armor_hit", "death",
 	"aggro_swarmer", "aggro_brute", "telegraph", "lunge", "spit", "spit_hit", "enemy_death",
 	"stone_pickup", "essence_pickup", "absorb", "shatter", "skill_ready", "torch_upgrade",
 	"heal", "collapse_tick", "boss_intro", "boss_slam", "click", "low_hp",
+	# monster voices (voice("goblin", "hurt") -> goblin_hurt)
+	"goblin_aggro", "goblin_hurt", "goblin_death", "goblin_attack",
+	"orc_aggro", "orc_hurt", "orc_death", "orc_attack",
+	"werewolf_aggro", "werewolf_hurt", "werewolf_death", "werewolf_attack",
+	# hub / town
+	"upgrade", "tax_paid", "collector", "door", "purchase_denied",
+	# loot
+	"item_pickup", "item_drop", "potion", "bag_full",
+	# racial skills and their effects
+	"surge", "aura_burst", "shadow_veil", "arrow_hit", "poison_tick", "dodge", "aura_wave",
+	# exits
+	"portal_open", "portal_enter",
 ]
 
 var _streams := {}
 var _pool: Array[AudioStreamPlayer] = []
 var _next := 0
-var _music: AudioStreamPlayer
+var _music_a: AudioStreamPlayer
+var _music_b: AudioStreamPlayer
+var _music_now: AudioStreamPlayer          # the player that is playing the current track
+var _track_streams := {}
+var _track := ""
+var _want_track := ""
 var _last_ms := {}
 var _warned := {}
 var _unlocked := false
-var _want_ambient := false
 
 
 func _ready() -> void:
@@ -47,17 +72,26 @@ func _ready() -> void:
 		p.bus = "SFX"
 		add_child(p)
 		_pool.append(p)
-	_music = AudioStreamPlayer.new()
-	_music.bus = "Music"
-	add_child(_music)
-	var ambient := load(AMBIENT_PATH) as AudioStreamWAV
-	if ambient != null:
-		ambient = ambient.duplicate() as AudioStreamWAV  # don't change the shared resource
-		ambient.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		ambient.loop_begin = 0
-		ambient.loop_end = ambient.data.size() / 2  # mono 16-bit: 2 bytes per sample
-		_music.stream = ambient
+	_music_a = _make_music_player()
+	_music_b = _make_music_player()
+	_music_now = _music_a
+	for name in TRACKS:
+		var s := load(MUSIC_DIR + str(TRACKS[name][0])) as AudioStreamWAV
+		if s != null:
+			s = s.duplicate() as AudioStreamWAV  # don't change the shared resource
+			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			s.loop_begin = 0
+			s.loop_end = s.data.size() / 2  # mono 16-bit: 2 bytes per sample
+			_track_streams[name] = s
 	set_muted(GameState.muted)
+
+
+func _make_music_player() -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.bus = "Music"
+	p.volume_db = -80.0
+	add_child(p)
+	return p
 
 
 ## Browsers block audio until the user interacts; the first click/key unlocks it.
@@ -69,8 +103,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if (event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed):
 		_unlocked = true
-		if _want_ambient:
-			_play_music()
+		if _want_track != "":
+			_switch_to(_want_track)
 
 
 func play(id: String, volume_db := 0.0, pitch_jitter := -1.0) -> void:
@@ -97,15 +131,38 @@ func play(id: String, volume_db := 0.0, pitch_jitter := -1.0) -> void:
 	p.play()
 
 
-func start_ambient() -> void:
-	_want_ambient = true
+## A monster's own voice. kind = aggro / hurt / death / attack. Falls back to the generic sound when that monster has
+## no file yet (so a new monster works before its voice exists). Pitch varies a little more than for other sounds so a
+## pack of goblins does not sound like one goblin repeated.
+func voice(monster: String, kind: String, volume_db := 0.0) -> void:
+	var id := "%s_%s" % [monster, kind]
+	if _streams.has(id):
+		play(id, volume_db, 0.09)
+		return
+	var generic := {"aggro": "aggro_swarmer", "hurt": "hit", "death": "enemy_death", "attack": "lunge"}
+	play(str(generic.get(kind, "hit")), volume_db)
+
+
+## Play a music track by name (see TRACKS), crossfading from the current one. Safe to call every scene:
+## asking for the track that is already playing does nothing. Waits for the first click in a browser.
+func play_music(track: String) -> void:
+	_want_track = track
 	if _unlocked:
-		_play_music()
+		_switch_to(track)
+
+
+func start_ambient() -> void:
+	play_music("cave")
 
 
 func stop_ambient() -> void:
-	_want_ambient = false
-	_music.stop()
+	_want_track = ""
+	_track = ""
+	_fade(_music_now, -80.0, FADE_TIME, true)
+
+
+func current_track() -> String:
+	return _track
 
 
 func set_muted(m: bool) -> void:
@@ -113,9 +170,31 @@ func set_muted(m: bool) -> void:
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), m)
 
 
-func _play_music() -> void:
-	if _music.stream != null and not _music.playing:
-		_music.play()
+func _switch_to(track: String) -> void:
+	if track == _track:
+		return
+	var s: AudioStream = _track_streams.get(track)
+	if s == null:
+		return
+	var old := _music_now
+	var nxt := _music_b if old == _music_a else _music_a
+	nxt.stream = s
+	nxt.volume_db = -80.0
+	nxt.play()
+	_fade(nxt, float(TRACKS[track][1]), FADE_TIME, false)
+	if old.playing:
+		_fade(old, -80.0, FADE_TIME, true)
+	_music_now = nxt
+	_track = track
+
+
+func _fade(p: AudioStreamPlayer, to_db: float, secs: float, stop_after: bool) -> void:
+	var tw := create_tween()
+	tw.tween_property(p, "volume_db", to_db, secs)
+	if stop_after:
+		tw.tween_callback(func() -> void:
+			if p != _music_now or _track == "":
+				p.stop())
 
 
 func _free_player() -> AudioStreamPlayer:

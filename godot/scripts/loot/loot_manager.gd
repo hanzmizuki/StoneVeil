@@ -130,16 +130,17 @@ func pick_up(it: LootItem) -> bool:
 			return false
 		var heal := int(item.get("heal", 0)) * it.count
 		GameState.hp = mini(GameState.max_hp, GameState.hp + heal)
-		AudioManager.play("heal", -4.0)
+		AudioManager.play("potion", -3.0)
 		_say("+%d HP" % heal)
 	else:
 		var need := int(item.get("weight", 1)) * it.count
 		var used := Items.bag_used(GameState.bag)
 		if used + need > Items.BAG_SIZE:
+			AudioManager.play("bag_full", -4.0)
 			_say("Bag full (%d/%d). Leave something behind." % [used, Items.BAG_SIZE])
 			return false
 		GameState.bag[it.id] = int(GameState.bag.get(it.id, 0)) + it.count
-		AudioManager.play("essence_pickup" if item.get("kind", "") == "essence" else "stone_pickup", -4.0)
+		AudioManager.play("essence_pickup" if item.get("kind", "") == "essence" else "item_pickup", -3.0)
 		_say("Took %s%s" % [name, " x%d" % it.count if it.count > 1 else ""])
 	if _focus == it:
 		_focus = null

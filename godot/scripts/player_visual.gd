@@ -302,6 +302,11 @@ func _look() -> Dictionary:
 	return LOOKS.get(_id(), LOOKS["human"])
 
 
+## True when this visual shows the player (human / elf / barbarian). Monsters reuse this class but have their own voices.
+func _is_player_look() -> bool:
+	return _id() in PLAYER_CHARACTERS
+
+
 func _id() -> String:
 	return look_id if look_id != "" else character
 
@@ -320,7 +325,8 @@ func _land_hit() -> void:
 		_slash.rotation = _attack_dir.angle()
 		_slash.visible = true
 		_slash.play("slash")
-	AudioManager.play("cleave")
+	if _is_player_look():
+		AudioManager.play("cleave")      # monsters make their own sound (AudioManager.voice), not the player's
 	attack_hit.emit()
 
 
@@ -355,7 +361,8 @@ func play_hurt() -> void:
 	_locked = true
 	_state = "hurt"
 	_sprite.play(_anim_name("hurt"))
-	AudioManager.play("hurt")
+	if _is_player_look():
+		AudioManager.play("hurt")
 
 
 func play_death() -> void:
@@ -365,7 +372,8 @@ func play_death() -> void:
 	_locked = true
 	_state = "death"
 	_sprite.play(_anim_name("death"))
-	AudioManager.play("death")
+	if _is_player_look():
+		AudioManager.play("death")
 
 
 func revive() -> void:

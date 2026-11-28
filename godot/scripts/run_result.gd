@@ -16,7 +16,7 @@ func _ready() -> void:
 		UI.label(self, "The labyrinth keeps what you carried (%d gold lost)." % lost, 260, 26, Color("ffb0b0"))
 		UI.label(self, "You wake up back in Raphdonia.", 320, 22, Color.WHITE)
 		# dying costs half your health, not your game: you can still pay the tax
-		GameState.hp = maxi(GameState.hp, int(GameState.max_hp * 0.5))
+		GameState.hp = maxi(GameState.hp, int(GameState.max_hp * HubData.REVIVE_FRACTION))
 		GameState.save()
 	UI.button(self, "Return to Raphdonia", 460, _to_hub)
 

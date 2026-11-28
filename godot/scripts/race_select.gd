@@ -74,7 +74,7 @@ func _text(parent: Control, s: String, y: float, size: int, color: Color) -> Lab
 
 
 func _choose(id: String) -> void:
-	AudioManager.play("absorb", -6.0)
+	AudioManager.play("upgrade", -4.0)
 	PlayerVisual.character = id
 	GameState.start_as(id)
 	get_tree().change_scene_to_file("res://scenes/hub.tscn")

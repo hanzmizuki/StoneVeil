@@ -191,7 +191,7 @@ func _build_timer_and_hud() -> void:
 	timer.collapse_started.connect(_on_collapse_started)
 	timer.doom.connect(_on_doom)
 	player.died.connect(_on_player_died)     # the death animation finished (monster kill or the collapse)
-	AudioManager.start_ambient()
+	AudioManager.play_music("cave")
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)

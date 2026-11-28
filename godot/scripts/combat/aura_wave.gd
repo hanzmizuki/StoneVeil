@@ -48,6 +48,7 @@ func _physics_process(delta: float) -> void:
 		if enemy != null and not _hit.has(enemy) and enemy.global_position.distance_to(global_position) <= HIT_RADIUS:
 			_hit.append(enemy)
 			enemy.apply_hit(_damage, _origin, 90.0)
+			AudioManager.play("aura_wave", -6.0)
 	if _left <= 0.0:
 		queue_free()
 

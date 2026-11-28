@@ -162,11 +162,11 @@ func _go(next: State) -> void:
 		State.TELEGRAPH:
 			_hit_player = false
 			visual.play_attack(_lunge_dir if _lunge_dir != Vector2.ZERO else Vector2.RIGHT)
-			AudioManager.play("aggro_brute" if id == "orc" else "aggro_swarmer", -4.0)
+			AudioManager.voice(id, "aggro", -4.0)                       # the monster announces its attack in its own voice
 			AudioManager.play("telegraph", -6.0)
 			_pulse_red()
 		State.LUNGE:
-			AudioManager.play("lunge", -4.0)
+			AudioManager.voice(id, "attack", -3.0)
 		State.CHASE:
 			if visual != null:
 				visual.revive()
@@ -179,6 +179,8 @@ func apply_hit(dmg: float, from: Vector2, knockback: float) -> void:
 	hp -= dmg
 	_kb = (global_position - from).normalized() * knockback * 2.2
 	AudioManager.play("hit", -2.0)
+	if hp > 0.0:                                  # `hp` was already reduced above
+		AudioManager.voice(id, "hurt", -4.0)       # (a killing blow plays the death cry instead)
 	_update_tint()
 	_hit_stop()
 	if hp <= 0.0:
@@ -218,7 +220,7 @@ func _die() -> void:
 	collision_mask = 0
 	visual.modulate = Color.WHITE
 	visual.play_death()
-	AudioManager.play("enemy_death", -2.0)
+	AudioManager.voice(id, "death", -2.0)
 	var gold := _rng.randi_range(int(gold_range[0]), int(gold_range[1]))
 	died.emit(self)
 	GameState.run_gold += roundi(gold * (1.0 + RacialSystem.passive("gold_bonus")))   # Human: adaptable, +10% gold

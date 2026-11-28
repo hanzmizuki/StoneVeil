@@ -71,16 +71,16 @@ func use_active() -> bool:
 		"barbarian":
 			_buffs = {"damage": 0.5, "speed": 0.2, "damage_taken": 0.3}
 			_buff_left = float(a["duration"])
-			AudioManager.play("roar", -2.0)
+			AudioManager.play("surge", -1.0)
 		"human":
 			_aura_burst(a)
-			AudioManager.play("boss_slam", -8.0)
+			AudioManager.play("aura_burst", -2.0)
 		"elf":
 			stealthed = true
 			_buffs = {"speed": 0.25}
 			_buff_left = float(a["duration"])
 			_crit_ready = float(a["crit"])
-			AudioManager.play("absorb", -4.0)
+			AudioManager.play("shadow_veil", -2.0)
 	skill_used.emit(str(a["label"]))
 	return true
 

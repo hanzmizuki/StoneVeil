@@ -17,6 +17,7 @@ var run_gold := 0           # gold picked up on the current expedition (lost if 
 var last_run := {}          # result of the last expedition for the result screen (not saved)
 var bag := {}               # items picked up on the current expedition, id -> count (lost if the player dies)
 var stash := {}             # items kept from escaped expeditions, id -> count (saved), see data/items.gd
+var expeditions_left := 3   # trips into the cave left this month (saved); at 0 the tax is due, see data/hub.gd
 var muted := false
 var game_over_reason := ""  # not saved; passed to the GameOver scene
 
@@ -39,6 +40,7 @@ func reset() -> void:
 	run_gold = 0
 	bag = {}
 	stash = {}
+	expeditions_left = HubData.EXPEDITIONS_PER_MONTH
 	save()
 
 
@@ -71,12 +73,46 @@ func buy_trait(id: String) -> String:
 	return ""
 
 
+## Tax day: the month's last expedition is used up. Pay now or the collector comes.
+func tax_is_due() -> bool:
+	return expeditions_left <= 0
+
+
+## With no expeditions left you cannot earn more gold, so arriving short of the tax is already Game Over.
+func collector_waiting() -> bool:
+	return tax_is_due() and gold < tax()
+
+
+## Pay the tax. Returns "" on success (month +1, expeditions back to full), otherwise why it failed.
+func pay_tax() -> String:
+	if not tax_is_due():
+		return "The collector comes after your last expedition (%d left)." % expeditions_left
+	if gold < tax():
+		return "You owe %d gold." % tax()
+	gold -= tax()
+	month += 1
+	expeditions_left = HubData.EXPEDITIONS_PER_MONTH
+	save()
+	return ""
+
+
+## Walking into the cave uses one expedition, counted on entry (escaping, dying and giving up all count).
+## Returns false when the Cave Mouth is locked.
+func use_expedition() -> bool:
+	if expeditions_left <= 0:
+		return false
+	expeditions_left -= 1
+	save()
+	return true
+
+
 func save() -> void:
 	var data := {
 		"month": month, "gold": gold, "hp": hp, "max_hp": max_hp,
 		"torch_radius": torch_radius, "equipped_essences": equipped_essences,
 		"floors_cleared": floors_cleared, "race": race,
 		"trait_levels": trait_levels, "base_max_hp": base_max_hp, "stash": stash,
+		"expeditions_left": expeditions_left,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
@@ -114,5 +150,7 @@ func load_save() -> bool:
 	if typeof(st) == TYPE_DICTIONARY:
 		for k in st:
 			stash[str(k)] = int(st[k])   # JSON numbers come back as floats
+	# old saves have no counter: they start a fresh month
+	expeditions_left = clampi(int(d.get("expeditions_left", HubData.EXPEDITIONS_PER_MONTH)), 0, HubData.EXPEDITIONS_PER_MONTH)
 	PlayerVisual.character = race
 	return true
