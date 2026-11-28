@@ -1,15 +1,14 @@
 class_name ExitPortal
 extends Node2D
-## The way out of the labyrinth (manhwa-survival style): it is CLOSED at first, opens when the
-## expedition clock reaches OPEN_AT_LEFT seconds remaining, and stays open until the collapse
-## starts (clock 0:00). Walk into it while open to leave with your loot.
+## The way out of the labyrinth (manhwa-survival style): exits are OPEN from the start, so the player
+## can leave anytime with their loot, or stay to explore and fight the stage boss.
+## When the expedition clock reaches 0:00 (collapse), every exit seals.
 ##
-## Tuning knobs: OPEN_AT_LEFT (seconds left on the clock when it opens), RADIUS (trigger size).
+## Tuning knobs: RADIUS (trigger size).
 
 signal opened
 signal entered
 
-const OPEN_AT_LEFT := 75.0     # opens when 75 s remain, i.e. 45 s into the 120 s run
 const RADIUS := 26.0
 
 ## How many exits a run has: weights (not percentages). More exits = easier to escape, fewer = riskier.
@@ -28,7 +27,7 @@ static func roll_count(rng: RandomNumberGenerator) -> int:
 			return n
 	return 1
 
-var is_open := false
+var is_open := true
 var _t := 0.0
 
 
@@ -36,11 +35,11 @@ func _ready() -> void:
 	z_index = 0
 
 
-func set_open(v: bool) -> void:
+func set_open(v: bool, play_sound := false) -> void:
 	if v == is_open:
 		return
 	is_open = v
-	if v:
+	if v and play_sound:
 		AudioManager.play("portal_open", -3.0)
 		opened.emit()
 	queue_redraw()

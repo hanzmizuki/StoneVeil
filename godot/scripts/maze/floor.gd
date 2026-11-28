@@ -19,7 +19,7 @@ const CRYSTAL_COUNT := 8          # tuning knob; Fog.MAX_GLOWS caps the total at
 const CRYSTAL_SCALE := 0.6
 const CRYSTAL_GLOW_RADIUS := 70.0
 const CAMERA_ZOOM := 2.0   # 1280x720 shows 20x11 tiles. Keep 2.0: character sprites are drawn at 0.5x for a 2x camera
-                           # (1 sprite pixel = 1 screen pixel); other zooms make them blurry/uneven
+						   # (1 sprite pixel = 1 screen pixel); other zooms make them blurry/uneven
 
 var wall_body_count := 0
 var fog: Fog
@@ -208,9 +208,6 @@ func _build_timer_and_hud() -> void:
 	_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tint.color = Color(0.8, 0.05, 0.1, 0.0)
 	layer.add_child(_tint)
-	var pointer := ExitPointer.new()           # arrow to the nearest open exit that is off screen
-	pointer.floor_ref = self
-	layer.add_child(pointer)
 	_clock = Label.new()
 	_clock.position = Vector2(16, 8)
 	_clock.add_theme_font_size_override("font_size", 24)
@@ -284,10 +281,11 @@ func _spawn_portal() -> void:
 	for pos in portal_positions:
 		var p := ExitPortal.new()
 		p.position = pos
+		p.set_open(true)                         # exits are open from the start
 		add_child(p)
 		p.entered.connect(func() -> void: _end_run(true))
 		portals.append(p)
-		fog.add_glow(pos, 80.0)                  # an exit glows through the fog (the shared glow budget is 16)
+		# No fog glow: exits must be searched out under the torch, not seen from across the maze
 	print("Floor 1 exits: ", portals.size())
 
 
