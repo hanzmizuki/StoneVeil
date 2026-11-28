@@ -18,7 +18,8 @@ const CRYSTAL_TEX := preload("res://assets/sprites/crystal.svg")
 const CRYSTAL_COUNT := 8          # tuning knob; Fog.MAX_GLOWS caps the total at 16
 const CRYSTAL_SCALE := 0.6
 const CRYSTAL_GLOW_RADIUS := 70.0
-const CAMERA_ZOOM := 1.5   # tuning knob: 1280x720 shows ~27x15 tiles at 1.5
+const CAMERA_ZOOM := 2.0   # 1280x720 shows 20x11 tiles. Keep 2.0: character sprites are drawn at 0.5x for a 2x camera
+                           # (1 sprite pixel = 1 screen pixel); other zooms make them blurry/uneven
 
 var wall_body_count := 0
 var fog: Fog
