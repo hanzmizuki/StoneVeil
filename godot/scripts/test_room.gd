@@ -111,7 +111,7 @@ func _process(_delta: float) -> void:
 	var zoom := _player.get_viewport().get_canvas_transform().get_scale().x
 	_fog_mat.set_shader_parameter("center", _player.get_global_transform_with_canvas().origin)
 	_fog_mat.set_shader_parameter("radius", float(GameState.torch_radius) * zoom)
-	_hud.text = "Month %d    HP %d/%d    Gold %d    Torch %d    [Esc] Hub\n[LMB] attack  [H] hurt  [K] die  [R] revive  [1]human [2]elf [3]barbarian  [M] mute" % [
+	_hud.text = "Month %d    HP %d/%d    Gold %d    Torch %d    [Esc] Hub\n[LMB] attack  [H] hurt  [K] die  [R] revive  [1]human [2]elf [3]barbarian  preview [4]goblin [5]orc [6]werewolf  [M] mute" % [
 		GameState.month, GameState.hp, GameState.max_hp, GameState.gold, GameState.torch_radius]
 
 
@@ -129,3 +129,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_1: _player.visual.set_character("human")
 			KEY_2: _player.visual.set_character("elf")
 			KEY_3: _player.visual.set_character("barbarian")
+			KEY_4: _player.visual.set_character("goblin")     # monster previews: same controls
+			KEY_5: _player.visual.set_character("orc")
+			KEY_6: _player.visual.set_character("werewolf")

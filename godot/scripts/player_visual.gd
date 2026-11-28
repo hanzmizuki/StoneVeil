@@ -8,7 +8,13 @@ extends Node2D
 ##   play_hurt()                 recoil + white flash
 ##   play_death()                fall over, stays down (emits died when finished)
 ##   revive()                    back to idle
-##   set_character("human"|"elf"|"barbarian")
+##   set_character("human"|"elf"|"barbarian")   player characters (remembered across scenes)
+##   set_character("goblin"|"orc"|"werewolf")    monsters: same API, cut by tools/slice_monster_sheets.py
+##
+## Works under any CharacterBody2D: it reads the parent's `velocity` for walk/idle and, if the parent has
+## a `facing` Vector2 (the Player does), turns toward it; otherwise it turns toward where it's moving.
+## Monsters: add one as a child of the enemy body, call set_character("goblin"), then call play_attack /
+## play_hurt / play_death from the enemy's state machine. Stats and spawn rules are in data/monsters.gd.
 ## Sheets live in assets/sprites/<character>_<anim>.png, one row of equal frames each
 ## (frame size = sheet height x sheet width / frame count).
 ##   human:     cut from the knight sheets by tools/slice_knight_sheets.py (side view, extra moves)
@@ -77,15 +83,59 @@ const BARBARIAN_ANIMS := {
 # feet rows above the frame bottom,
 # attack frame where the hit lands (slash effect + attack_hit), slash effect size (0 = none:
 # the blue slash is the knight's; the barbarian's swing trail is drawn in his own frames)
+# Monsters (same pack scale as the knight, drawn at 0.5x): goblin is small, orc and werewolf are big.
+const GOBLIN_ANIMS := {
+	"idle": [6, 6.0, true],
+	"idle2": [5, 6.0, true],
+	"walk": [8, 12.0, true],
+	"run": [7, 14.0, true],
+	"attack": [6, 14.0, false],     # knife stab, lands on frame 4
+	"attack2": [6, 14.0, false],
+	"attack3": [6, 14.0, false],
+	"jump": [8, 12.0, false],
+	"hurt": [3, 10.0, false],
+	"death": [4, 8.0, false],
+}
+const ORC_ANIMS := {
+	"idle": [7, 6.0, true],
+	"walk": [8, 9.0, true],
+	"run": [8, 11.0, true],
+	"run_attack": [5, 10.0, false],
+	"attack": [5, 10.0, false, [1.3, 1.3, 1.0, 1.0, 1.5]],   # slow brute punch, lands on frame 3
+	"attack2": [4, 10.0, false],
+	"attack3": [4, 10.0, false],
+	"jump": [8, 10.0, false],
+	"hurt": [3, 8.0, false],
+	"death": [5, 7.0, false],
+}
+const WEREWOLF_ANIMS := {
+	"idle": [8, 8.0, true],
+	"walk": [8, 11.0, true],
+	"run": [7, 14.0, true],
+	"run_attack": [7, 14.0, false],  # pounce
+	"attack": [6, 13.0, false],      # claw swipe, lands on frame 4
+	"attack2": [4, 12.0, false],
+	"attack3": [5, 12.0, false],
+	"jump": [8, 12.0, false],
+	"hurt": [2, 8.0, false],
+	"death": [2, 4.0, false],
+}
+
 const LOOKS := {
 	"human": {"anims": KNIGHT_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 2, "slash": 1.0},  # ~48 px
 	"elf": {"anims": ELF_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0},     # ~46 px, arrow leaves on frame 4
 	"barbarian": {"anims": BARBARIAN_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0},   # ~56 px, bigger
+	"goblin": {"anims": GOBLIN_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0, "steps": false},
+	"orc": {"anims": ORC_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 3, "slash": 0.0, "steps": false},
+	"werewolf": {"anims": WEREWOLF_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0, "steps": false},
 }
+const PLAYER_CHARACTERS := ["human", "elf", "barbarian"]
 const REQUIRED := ["idle", "walk", "attack", "hurt", "death"]
 const UPDOWN := ["south", "north"]
 
-static var character := "human"   # remembered across scenes
+static var character := "human"   # the player's choice, remembered across scenes
+
+var look_id := ""   # what this visual shows; "" = the player's choice above
 
 var _sprite: AnimatedSprite2D
 var _slash: AnimatedSprite2D
@@ -105,7 +155,9 @@ func _ready() -> void:
 
 
 func set_character(c: String) -> void:
-	character = c
+	look_id = c
+	if c in PLAYER_CHARACTERS:
+		character = c
 	_dead = false
 	_locked = false
 	if _sprite != null:
@@ -124,7 +176,7 @@ func _build() -> void:
 	var look := _look()
 	var anims: Dictionary = look["anims"]
 	for anim in anims:
-		var path := "res://assets/sprites/%s_%s.png" % [character, anim]
+		var path := "res://assets/sprites/%s_%s.png" % [_id(), anim]
 		var sheet: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
 		if sheet == null:
 			if anim in REQUIRED:
@@ -137,7 +189,7 @@ func _build() -> void:
 		_add_strip(frames, anim, sheet, int(info[0]), info, durations)
 		# optional front/back strips: same frame width as the side strip, any number of frames
 		for d in UPDOWN:
-			var dpath := "res://assets/sprites/%s_%s_%s.png" % [character, anim, d]
+			var dpath := "res://assets/sprites/%s_%s_%s.png" % [_id(), anim, d]
 			if not ResourceLoader.exists(dpath):
 				continue
 			var dsheet := load(dpath) as Texture2D
@@ -245,7 +297,11 @@ func play_attack(dir: Vector2) -> void:
 
 
 func _look() -> Dictionary:
-	return LOOKS.get(character, LOOKS["human"])
+	return LOOKS.get(_id(), LOOKS["human"])
+
+
+func _id() -> String:
+	return look_id if look_id != "" else character
 
 
 func _on_frame_changed() -> void:
@@ -305,11 +361,13 @@ func _on_anim_finished() -> void:
 
 
 func _process(delta: float) -> void:
-	var p := get_parent() as Player
+	var p := get_parent() as CharacterBody2D
 	if p == null or _sprite == null or _locked:
 		return
-	# look toward the aim: front/back strip when facing up/down (if the character has one), else side, mirrored
-	_face(p.facing)
+	# look toward the aim (player) or the movement (monsters): front/back strip when facing up/down
+	# (if the character has one), else side view, mirrored
+	var look_dir: Variant = p.get("facing")
+	_face(look_dir if look_dir is Vector2 else p.velocity)
 	var moving := p.velocity.length() > 10.0
 	var want := "walk" if moving else "idle"
 	var name := _anim_name(want)
@@ -326,7 +384,7 @@ func _process(delta: float) -> void:
 			_sprite.set_frame_and_progress(f, progress)
 	if not _uses_side():
 		_sprite.flip_h = false
-	if moving:
+	if moving and _look().get("steps", true):
 		_step_timer -= delta
 		if _step_timer <= 0.0:
 			_step_timer = STEP_EVERY
