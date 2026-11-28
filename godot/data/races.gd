@@ -24,6 +24,7 @@ const RACES := {
 	"elf": {
 		"name": "Elf",
 		"blurb": "Fast and fragile archer. Shoots arrows from range, keep your distance.",
+		"intro": "res://assets/video/elf_intro.ogv",   # motion-comic cutscene, made by tools/make_cutscene.py elf
 		"hp": 70, "speed": 1.2, "damage": 0.8,
 		"attack": "ranged", "anim": "attack", "hit_frame": 4, "cooldown": 0.55, "reach": 260.0,
 	},

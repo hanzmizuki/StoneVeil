@@ -39,6 +39,16 @@ CUTSCENES = {
                   (26.0, 29.4, "One more month. One more oath kept.")],
         "music": [(0.0, 10.5, "menu_music"), (10.5, 20.5, "boss_music"), (20.5, 30.0, "town_ambient")],
     },
+    "elf": {
+        "shots": [("01", 4.0, "out"), ("02", 3.0, "in"), ("03", 3.5, "in"), ("04", 3.5, "up"), ("05", 3.5, "in"),
+                  ("06", 3.0, "in"), ("07", 3.0, "down"), ("08", 3.0, "in"), ("09", 3.5, "out")],
+        "lines": [(0.5, 4.3, "The great tree is dying. Its lights go out, one by one."),
+                  (4.5, 6.9, "The elders sent the quietest of us."),
+                  (7.2, 10.4, "Humans built a city on the door to the dark."),
+                  (14.2, 17.4, "I hear them before they see me."),
+                  (25.8, 29.4, "The tax keeps the door open. The orb keeps my forest alive.")],
+        "music": [(0.0, 10.5, "menu_music"), (10.5, 20.5, "boss_music"), (20.5, 30.0, "town_ambient")],
+    },
 }
 
 
