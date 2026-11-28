@@ -356,18 +356,15 @@ func _process(_delta: float) -> void:
 		_collect_crystals()
 
 
-## Whether the exits are open right now. Level 1: late in the run, until the collapse. Floor2 overrides it.
+## Whether the exits are open right now: open from the start until the cave collapses.
 func _exits_open() -> bool:
-	return not timer.collapsing and timer.time_left <= ExitPortal.OPEN_AT_LEFT
+	return not timer.collapsing
 
 
 func _portal_status() -> String:
-	var n := portals.size()
-	var label := "%d exit%s" % [n, "" if n == 1 else "s"]
-	if not portals.is_empty() and portals[0].is_open:
-		return "OPEN (%s)" % label
-	var wait := int(ceil(timer.time_left - ExitPortal.OPEN_AT_LEFT))
-	return "%s, open in %ds" % [label, maxi(0, wait)]
+	if timer.collapsing:
+		return "SEALED"
+	return "OPEN"
 
 
 var _last_beep := -1

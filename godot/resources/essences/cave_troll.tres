@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EssenceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/essence_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "orc"
+display_name = "Cave Troll"
+orb_color = Color(0.9, 0.45, 0.1, 1)
+synergy_tag = &"Beast"
+conflict_tag = &"Shadow"
+passive_type = "regen"
+passive_value = 0.5
+active_skill_id = "stun_slam"
+cooldown = 10.0
+description = "+1 HP every 2s regen. Active: AoE Stun Slam."

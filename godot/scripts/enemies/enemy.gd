@@ -198,6 +198,7 @@ func _go(next: State) -> void:
 			AudioManager.voice(id, "aggro", -4.0)                       # the monster announces its attack in its own voice
 			AudioManager.play("telegraph", -6.0)
 			_pulse_red()
+			_show_threat_label()
 			if _attack.get("kind", "lunge") == "slam":                  # show where it will land, so it can be escaped
 				SlamWarning.spawn(get_parent(), global_position, float(_attack.get("radius", 96.0)),
 					float(_attack.get("telegraph", _telegraph)))
@@ -270,6 +271,27 @@ func _do_slam() -> void:
 			target.combat._shake(6.0, 0.35)
 
 
+var _name_label: Label
+
+
+func _show_threat_label() -> void:
+	if _name_label == null:
+		_name_label = Label.new()
+		_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_name_label.position = Vector2(-75, -28)
+		_name_label.size = Vector2(150, 20)
+		_name_label.add_theme_font_size_override("font_size", 11)
+		_name_label.add_theme_color_override("font_color", Color("ff7a7a"))
+		_name_label.add_theme_color_override("font_outline_color", Color.BLACK)
+		_name_label.add_theme_constant_override("outline_size", 3)
+		add_child(_name_label)
+	_name_label.text = GameState.get_monster_display_name(id)
+	_name_label.visible = true
+	var tw := create_tween()
+	tw.tween_interval(float(_attack.get("telegraph", _telegraph)))
+	tw.tween_callback(func(): if _name_label != null: _name_label.visible = false)
+
+
 func _update_tint() -> void:
 	var k := clampf(hp / max_hp, 0.0, 1.0)
 	visual.modulate = TINT_DEAD.lerp(Color.WHITE, k)
@@ -298,6 +320,7 @@ func _die() -> void:
 	visual.play_death()
 	AudioManager.voice(id, "death", -2.0)
 	var gold := _rng.randi_range(int(gold_range[0]), int(gold_range[1]))
+	GameState.record_monster_kill(id)
 	died.emit(self)
 	GameState.run_gold += roundi(gold * (1.0 + RacialSystem.passive("gold_bonus")))   # Human: adaptable, +10% gold
 	var tw := create_tween()

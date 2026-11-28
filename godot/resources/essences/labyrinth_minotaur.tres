@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EssenceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/essence_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "shadow_behemoth"
+display_name = "Labyrinth Minotaur"
+orb_color = Color(0.7, 0.65, 0.55, 1)
+synergy_tag = &"Stone"
+conflict_tag = &"Shadow"
+passive_type = "max_hp"
+passive_value = 30.0
+active_skill_id = "shockwave"
+cooldown = 10.0
+description = "+30 Max HP and knockback immunity. Active: Slow Shockwave."

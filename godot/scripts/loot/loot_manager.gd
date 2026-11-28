@@ -81,6 +81,14 @@ func _on_enemy_died(e: Enemy) -> void:
 	if _rng.randf() < float(data.get("essence_chance", 0.0)):
 		drops.append(["essence_orb", 1])
 	var parent := e.get_parent()
+	var should_drop_essence: bool = _rng.randf() < float(data.get("essence_chance", 0.0)) or bool(data.get("boss", false))
+	if should_drop_essence and parent != null:
+		var ess_res: EssenceData = GameState.get_essence_resource(e.id)
+		if ess_res != null:
+			var pickup: EssencePickup = preload("res://scenes/pickups/essence_pickup.tscn").instantiate() as EssencePickup
+			pickup.set_essence(ess_res)
+			pickup.position = e.position + Vector2(0, -6)
+			parent.add_child(pickup)
 	for i in drops.size():
 		var item := LootItem.new()
 		item.id = drops[i][0]

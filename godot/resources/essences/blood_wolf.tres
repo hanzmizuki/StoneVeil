@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EssenceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/essence_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "werewolf"
+display_name = "Blood Wolf"
+orb_color = Color(0.85, 0.15, 0.15, 1)
+synergy_tag = &"Beast"
+conflict_tag = &"Stone"
+passive_type = "frenzy"
+passive_value = 0.25
+active_skill_id = "lifesteal_bite"
+cooldown = 8.0
+description = "+25% attack speed below 50% HP. Active: Lifesteal Bite."

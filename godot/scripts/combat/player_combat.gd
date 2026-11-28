@@ -76,7 +76,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func light_attack() -> bool:
 	if not enabled or _light_left > 0.0 or _player.dead:
 		return false
-	_light_left = float(_race.get("cooldown", LIGHT_COOLDOWN)) * maxf(0.4, 1.0 - RacialSystem.stat("cooldown"))
+	var cd_mult := maxf(0.4, 1.0 - RacialSystem.stat("cooldown"))
+	if GameState.hp < GameState.max_hp * 0.5:
+		cd_mult *= maxf(0.4, 1.0 - GameState.get_essence_passive("frenzy", 0.0))
+	_light_left = float(_race.get("cooldown", LIGHT_COOLDOWN)) * cd_mult
 	_swing_dir = auto_aim(_player.facing)
 	_player.visual.play_attack(_swing_dir, str(_race.get("anim", LIGHT_ANIM)), int(_race.get("hit_frame", LIGHT_HIT_FRAME)))
 	light_started.emit()
@@ -158,7 +161,10 @@ func damage_multiplier() -> float:
 
 ## Outgoing damage multiplier: race x traits x active buff (Surge).
 func outgoing_multiplier() -> float:
-	return float(_race.get("damage", 1.0)) * (1.0 + RacialSystem.stat("damage") + _player.racial.buff("damage"))
+	var m := float(_race.get("damage", 1.0)) * (1.0 + RacialSystem.stat("damage") + _player.racial.buff("damage"))
+	if _player.racial != null and _player.racial.stealthed:
+		m *= maxf(1.0, GameState.get_essence_passive("first_hit", 1.0))
+	return m
 
 
 func _on_swing_landed() -> void:

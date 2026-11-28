@@ -552,9 +552,13 @@ func _pay_tax() -> void:
 # -- Healer
 func _show_heal(b: Dictionary) -> void:
 	var full := GameState.hp >= GameState.max_hp
-	var rows := [{
-		"text": "Full health" if full else "Heal  +%d HP  (%dg)" % [HubData.HEAL_AMOUNT, HubData.HEAL_COST],
-		"enabled": not full, "on_press": _heal}]
+	var rows := [
+		{"text": "Full health" if full else "Heal  +%d HP  (%dg)" % [HubData.HEAL_AMOUNT, HubData.HEAL_COST],
+		 "enabled": not full, "on_press": _heal},
+		{"text": "Patch Wounds  +30 HP  (25g)",
+		 "enabled": GameState.gold >= 25 and not full, "on_press": _patch_wounds,
+		 "note": "Quicker field dressing for when funds are tight."}
+	]
 	_show(b, "HP %d / %d    Gold %d" % [GameState.hp, GameState.max_hp, GameState.gold], rows)
 
 
@@ -572,12 +576,27 @@ func _heal() -> void:
 	_show_heal(_open_building)
 
 
+func _patch_wounds() -> void:
+	if GameState.gold < 25 or GameState.hp >= GameState.max_hp:
+		return
+	GameState.gold -= 25
+	var heal_amt := maxi(1, roundi(30.0 * (1.0 - GameState.get_soul_strain_healing_penalty())))
+	GameState.hp = mini(GameState.max_hp, GameState.hp + heal_amt)
+	AudioManager.play("heal")
+	_spent()
+	_show_heal(_open_building)
+
+
 # -- Torch Smith
 func _show_torch(b: Dictionary) -> void:
 	var maxed := GameState.torch_radius >= HubData.TORCH_MAX
-	var rows := [{
-		"text": "Torch is at its maximum" if maxed else "Upgrade torch  +%d  (%dg)" % [HubData.TORCH_STEP, HubData.TORCH_COST],
-		"enabled": not maxed, "on_press": _upgrade_torch}]
+	var rows := [
+		{"text": "Torch is at its maximum" if maxed else "Upgrade torch  +%d  (%dg)" % [HubData.TORCH_STEP, HubData.TORCH_COST],
+		 "enabled": not maxed, "on_press": _upgrade_torch},
+		{"text": "Refined Torch Oil  +15%% Radius  (40g)",
+		 "enabled": GameState.gold >= 40 and GameState.torch_radius_mult < 2.5, "on_press": _torch_oil,
+		 "note": "Current radius multiplier: x%.2f" % GameState.torch_radius_mult}
+	]
 	_show(b, "Torch radius %d / %d    Gold %d" % [GameState.torch_radius, HubData.TORCH_MAX, GameState.gold], rows)
 
 
@@ -595,6 +614,17 @@ func _upgrade_torch() -> void:
 	_show_torch(_open_building)
 
 
+func _torch_oil() -> void:
+	if GameState.gold < 40:
+		return
+	GameState.gold -= 40
+	GameState.torch_radius_mult += 0.15
+	GameState.torch_radius = roundi(150.0 * GameState.torch_radius_mult)
+	AudioManager.play("torch_upgrade")
+	_spent()
+	_show_torch(_open_building)
+
+
 ## The first click only warns when the purchase would leave you short of a tax you could pay now.
 func _confirm_if_risky(key: String, cost: int) -> bool:
 	var risky := GameState.tax_is_due() or GameState.expeditions_left <= 1
@@ -607,15 +637,55 @@ func _confirm_if_risky(key: String, cost: int) -> bool:
 	return true
 
 
-# -- Essence Altar (placeholder until the Essence system, CP7)
+# -- Essence Altar: Slots, Soul Strain & Blind Bestiary
 func _show_altar(b: Dictionary) -> void:
-	var owned := 0
-	for id in GameState.stash:
-		if str(Items.get_item(id).get("kind", "")) == "essence":
-			owned += int(GameState.stash[id])
-	_show(b, "Essences are equipped here (coming soon).", [
-		{"text": "You carry %d Essence Orb%s." % [owned, "" if owned == 1 else "s"], "enabled": false,
-		 "note": "Bring orbs home from the cave. The Altar will turn them into skills."}])
+	var disc_count := 0
+	for id: String in GameState.ESSENCE_PATHS:
+		if GameState.is_essence_discovered(id):
+			disc_count += 1
+	var strain_str := "None" if GameState.soul_strain_level <= 0 else "Lv. %d (-%d%% Heal, +%d%% Skill CD)" % [
+		GameState.soul_strain_level,
+		roundi(GameState.get_soul_strain_healing_penalty() * 100),
+		roundi(GameState.get_soul_strain_cooldown_penalty() * 100)
+	]
+	var sub := "Bestiary: %d/6 Unlocked   |   Soul Strain: %s" % [disc_count, strain_str]
+	var rows := []
+	for i in range(3):
+		var ess_id: Variant = GameState.equipped_essences[i] if i < GameState.equipped_essences.size() else null
+		if ess_id == null or str(ess_id) == "":
+			rows.append({"text": "Slot %d: [Empty]" % (i + 1), "enabled": false, "note": "Absorb an Essence in the labyrinth with [F] to bind it here."})
+		else:
+			var res: EssenceData = GameState.get_essence_resource(ess_id)
+			if res != null:
+				rows.append({"text": "Slot %d: %s [%s Aura]" % [i + 1, res.display_name, res.synergy_tag], "enabled": false, "note": res.description})
+			else:
+				rows.append({"text": "Slot %d: %s" % [i + 1, str(ess_id).capitalize()], "enabled": false})
+	rows.append({"text": "Inspect Blind Bestiary (%d/6 Unlocked)" % disc_count, "enabled": true, "on_press": _show_bestiary_altar.bind(b)})
+	rows.append({"text": "Open Standalone City Hub Screen", "enabled": true, "on_press": func(): get_tree().change_scene_to_file("res://scenes/ui/CityHub.tscn")})
+	_show(b, sub, rows)
+
+
+func _show_bestiary_altar(b: Dictionary) -> void:
+	var rows := [{"text": "< Back to Essence Altar", "enabled": true, "on_press": _show_altar.bind(b)}]
+	for ess_id: String in GameState.ESSENCE_PATHS:
+		var res: EssenceData = GameState.get_essence_resource(ess_id)
+		var is_known: bool = GameState.is_essence_discovered(ess_id)
+		var kills: int = int(GameState.discovered_monsters.get(ess_id, 0))
+		if res != null and is_known:
+			rows.append({
+				"text": "%s [%s Aura] — Kills: %d" % [res.display_name, res.synergy_tag, kills],
+				"enabled": false,
+				"note": "Passive: %s | Active: %s (CD %.1fs) | Conflicts: %s Aura" % [res.passive_type, res.active_skill_id, res.cooldown, res.conflict_tag]
+			})
+		else:
+			var col_name: String = res.get_color_name() if res != null else "Mystery"
+			var tag: String = str(res.synergy_tag) if res != null else "Unknown"
+			rows.append({
+				"text": "%s Orb [%s Aura] — Kills: %d" % [col_name, tag, kills],
+				"enabled": false,
+				"note": "Threat: %s — Effects Unknown. Absorb in labyrinth to unlock." % ("Identified" if kills > 0 else "Unknown Threat")
+			})
+	_show(b, "BLIND BESTIARY: Monster Essences & Runes", rows)
 
 
 # -- Trading Post: sell monster materials from the stash for gold

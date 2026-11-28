@@ -2,13 +2,30 @@ extends Node
 ## Single global state (autoload "GameState"). Everything mutable about a run lives here.
 
 const SAVE_PATH := "user://stoneveil_save_v1.json"
+const BESTIARY_PATH := "user://bestiary_save.json"
 
+const ESSENCE_PATHS := {
+	"goblin": "res://resources/essences/goblin_scout.tres",
+	"stone_golem": "res://resources/essences/stone_golem.tres",
+	"werewolf": "res://resources/essences/blood_wolf.tres",
+	"orc": "res://resources/essences/cave_troll.tres",
+	"shadow_stalker": "res://resources/essences/shadow_stalker.tres",
+	"shadow_behemoth": "res://resources/essences/labyrinth_minotaur.tres",
+}
+
+# Persistent Meta-Progression (saved to user://bestiary_save.json across permadeath)
+var discovered_monsters: Dictionary = {}   # monster_id -> kill_count
+var discovered_essences: Dictionary = {}   # essence_id -> bool
+
+# Per-Run State (resets on death/bankruptcy)
 var month := 1
 var gold := 20
 var hp := 100
 var max_hp := 100
 var torch_radius := 150
-var equipped_essences: Array = [null, null, null]
+var torch_radius_mult: float = 1.0
+var equipped_essences: Array = [null, null, null]  # max 3 slots
+var soul_strain_level: int = 0
 var floors_cleared := 0
 var next_level := 1        # which labyrinth the Cave Mouth sends you to (1 or 2; not saved). Level 2 unlocks after floors_cleared >= 1
 var race := "human"         # chosen on the race-select screen, see data/races.gd
@@ -25,9 +42,148 @@ var expeditions_left := 3  # trips into the cave left this month (saved); at 0 t
 var muted := false
 var game_over_reason := ""  # not saved; passed to the GameOver scene
 
+var current_hp: float:
+	get: return float(hp)
+	set(v): hp = roundi(v)
+
+
+func _ready() -> void:
+	load_bestiary()
+
 
 func tax() -> int:
 	return 50 * int(pow(2, month - 1))
+
+
+func get_monthly_tax() -> int:
+	return tax()
+
+
+# ---------------------------------------------------------------- bestiary meta-progression
+
+func save_bestiary() -> void:
+	var data := {
+		"discovered_monsters": discovered_monsters,
+		"discovered_essences": discovered_essences,
+	}
+	var f := FileAccess.open(BESTIARY_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data))
+
+
+func load_bestiary() -> void:
+	if not FileAccess.file_exists(BESTIARY_PATH):
+		return
+	var f := FileAccess.open(BESTIARY_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var d: Dictionary = parsed
+		discovered_monsters = d.get("discovered_monsters", {})
+		discovered_essences = d.get("discovered_essences", {})
+
+
+func record_monster_kill(monster_id: String) -> void:
+	discovered_monsters[monster_id] = int(discovered_monsters.get(monster_id, 0)) + 1
+	save_bestiary()
+
+
+func is_monster_discovered(monster_id: String) -> bool:
+	return int(discovered_monsters.get(monster_id, 0)) > 0
+
+
+func discover_essence(essence_id: String) -> void:
+	discovered_essences[essence_id] = true
+	save_bestiary()
+
+
+func is_essence_discovered(essence_id: String) -> bool:
+	return bool(discovered_essences.get(essence_id, false))
+
+
+func get_monster_display_name(monster_id: String) -> String:
+	if is_monster_discovered(monster_id):
+		if MonsterData.MONSTERS.has(monster_id):
+			return str(MonsterData.MONSTERS[monster_id].get("name", monster_id))
+		return monster_id.capitalize()
+	return "Unknown Threat"
+
+
+# ---------------------------------------------------------------- essence & soul strain
+
+func get_essence_resource(essence_id_or_res: Variant) -> EssenceData:
+	if essence_id_or_res is EssenceData:
+		return essence_id_or_res as EssenceData
+	var id_str := str(essence_id_or_res)
+	if ESSENCE_PATHS.has(id_str):
+		var path: String = ESSENCE_PATHS[id_str]
+		if ResourceLoader.exists(path):
+			return load(path) as EssenceData
+	return null
+
+
+func can_equip_essence() -> bool:
+	for slot in equipped_essences:
+		if slot == null or str(slot) == "":
+			return true
+	return equipped_essences.size() < 3
+
+
+func equip_essence(essence: EssenceData) -> bool:
+	if not can_equip_essence():
+		return false
+	# Soul Strain check:
+	# "Absorbing an Essence whose conflict_tag matches any already-equipped Essence's synergy_tag increments soul_strain_level += 1"
+	for slot in equipped_essences:
+		if slot != null and str(slot) != "":
+			var existing := get_essence_resource(slot)
+			if existing != null:
+				if existing.synergy_tag == essence.conflict_tag or existing.conflict_tag == essence.synergy_tag:
+					soul_strain_level += 1
+	var placed := false
+	for i in range(equipped_essences.size()):
+		if equipped_essences[i] == null or str(equipped_essences[i]) == "":
+			equipped_essences[i] = essence.id
+			placed = true
+			break
+	if not placed and equipped_essences.size() < 3:
+		equipped_essences.append(essence.id)
+	discover_essence(essence.id)
+	_apply_essence_passives()
+	save()
+	return true
+
+
+func get_soul_strain_healing_penalty() -> float:
+	return float(soul_strain_level) * 0.25
+
+
+func get_soul_strain_cooldown_penalty() -> float:
+	return float(soul_strain_level) * 0.15
+
+
+func get_essence_passive(p_type: String, default_val: float = 0.0) -> float:
+	var total := default_val
+	for slot in equipped_essences:
+		if slot != null and str(slot) != "":
+			var res := get_essence_resource(slot)
+			if res != null and res.passive_type == p_type:
+				total += res.passive_value
+	return total
+
+
+func _apply_essence_passives() -> void:
+	# Update max HP if any essence adds max HP
+	var bonus_hp := int(get_essence_passive("max_hp", 0.0))
+	var race_base := int(Races.get_race(race).get("hp", 100))
+	var trait_bonus := 0
+	for t_id in trait_levels:
+		if t_id == "tat_vitality":
+			trait_bonus += trait_levels[t_id] * 20
+	max_hp = race_base + trait_bonus + bonus_hp
+	hp = mini(hp, max_hp)
+
 
 
 func reset() -> void:
@@ -36,7 +192,9 @@ func reset() -> void:
 	hp = 100
 	max_hp = 100
 	torch_radius = 150
+	torch_radius_mult = 1.0
 	equipped_essences = [null, null, null]
+	soul_strain_level = 0
 	floors_cleared = 0
 	race = "human"
 	trait_levels = {}
@@ -229,7 +387,7 @@ func use_expedition() -> bool:
 func save() -> void:
 	var data := {
 		"month": month, "gold": gold, "hp": hp, "max_hp": max_hp,
-		"torch_radius": torch_radius, "equipped_essences": equipped_essences,
+		"torch_radius": torch_radius, "torch_radius_mult": torch_radius_mult, "equipped_essences": equipped_essences, "soul_strain_level": soul_strain_level,
 		"floors_cleared": floors_cleared, "race": race,
 		"trait_levels": trait_levels, "base_max_hp": base_max_hp, "stash": stash,
 		"expeditions_left": expeditions_left, "bag": bag, "shop_stock": shop_stock, "shop_key": shop_key,

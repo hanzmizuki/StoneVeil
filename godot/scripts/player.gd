@@ -13,6 +13,7 @@ var visual: PlayerVisual  # animations: visual.play_attack(dir), play_hurt(), pl
 var combat: PlayerCombat  # LMB slash, RMB roar (scripts/combat/player_combat.gd)
 var racial: PlayerRacial  # Q ultimate, buffs, tattoo/aura/spirit visuals (scripts/racial/player_racial.gd)
 var skills: PlayerSkills  # E and R skills + the skill bar (scripts/racial/player_skills.gd, data/skills.gd)
+var essence_skills: EssenceSkills  # 1/2/3 active essence skills & passives (scripts/combat/essence_skills.gd)
 var dead := false
 var _invuln := 0.0
 
@@ -38,6 +39,8 @@ func _ready() -> void:
 	add_child(combat)
 	skills = PlayerSkills.new()  # E / R skills; reads combat, so it comes after it
 	add_child(skills)
+	essence_skills = EssenceSkills.new()  # 1/2/3 essence skills
+	add_child(essence_skills)
 
 
 ## Death: plays the death animation and emits `died` when it finishes. Used by lethal hits and by the
@@ -70,6 +73,9 @@ func take_damage(amount: float, from := Vector2.ZERO) -> void:
 		tw0.tween_property(visual, "modulate:a", 1.0, 0.15)
 		AudioManager.play("dodge", -4.0)
 		return
+	if essence_skills != null and essence_skills.is_iron_stance_active():
+		amount *= 0.25
+	amount = maxf(1.0, amount - GameState.get_essence_passive("flat_damage_reduction", 0.0))
 	var dmg := maxi(1, roundi(amount * combat.damage_multiplier()))
 	GameState.hp = maxi(0, GameState.hp - dmg)
 	_invuln = 0.5
@@ -92,7 +98,7 @@ func _physics_process(delta: float) -> void:
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	running = dir != Vector2.ZERO and Input.is_physical_key_pressed(KEY_SHIFT)
 	var pace := 1.0 if running else WALK_FACTOR
-	velocity = dir * BASE_SPEED * pace * speed_mult * (1.0 + racial.speed_bonus())
+	velocity = dir * BASE_SPEED * pace * speed_mult * (1.0 + racial.speed_bonus() + GameState.get_essence_passive("speed", 0.0))
 	move_and_slide()
 	var to_mouse := get_global_mouse_position() - global_position
 	if to_mouse.length() > 1.0:

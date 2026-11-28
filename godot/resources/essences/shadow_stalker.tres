@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EssenceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/essence_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "shadow_stalker"
+display_name = "Shadow Stalker"
+orb_color = Color(0.65, 0.2, 0.85, 1)
+synergy_tag = &"Shadow"
+conflict_tag = &"Beast"
+passive_type = "first_hit"
+passive_value = 2.0
+active_skill_id = "stealth"
+cooldown = 14.0
+description = "2x damage on first hit from stealth. Active: Vanish into Shadows."

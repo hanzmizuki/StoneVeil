@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="EssenceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/essence_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "stone_golem"
+display_name = "Stone Golem"
+orb_color = Color(0.35, 0.65, 0.95, 1)
+synergy_tag = &"Stone"
+conflict_tag = &"Shadow"
+passive_type = "flat_damage_reduction"
+passive_value = 2.0
+active_skill_id = "iron_stance"
+cooldown = 12.0
+description = "-2 flat damage taken. Active: Iron Stance."
