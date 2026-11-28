@@ -1,13 +1,16 @@
 class_name Enemy
 extends CharacterBody2D
 ## One monster (goblin, orc, werewolf...). Stats come from data/monsters.gd, looks from PlayerVisual.
-## State machine: IDLE -> CHASE -> TELEGRAPH (0.6 s red warning) -> LUNGE -> RECOVER -> CHASE. Any state -> DEAD.
+## State machine: IDLE -> CHASE -> TELEGRAPH (0.6 s red warning) -> LUNGE or SLAM -> RECOVER -> CHASE. Any state -> DEAD.
+## Size, reach, telegraph and the list of attacks can be set per monster in data/monsters.gd (missing = the
+## constants below). A "slam" hits everyone inside a ring that is drawn on the floor during the telegraph.
+## Bosses (data "boss": true) join group "bosses", shrug off knockback and are not interrupted by a hit.
 ## Combat contract (scripts/combat/player_combat.gd): group "enemies" + apply_hit(damage, from, knockback).
 ## HP is shown only as body tint (healthy -> dark red). No numbers, no bars. Group "fogged" hides it in the fog.
 
 signal died(enemy: Enemy)
 
-enum State { IDLE, CHASE, TELEGRAPH, LUNGE, RECOVER, DEAD }
+enum State { IDLE, CHASE, TELEGRAPH, LUNGE, SLAM, RECOVER, DEAD }
 
 const RADIUS := 10.0
 const AGGRO_RANGE := 220.0         # starts chasing inside this (and with a clear line of sight)
@@ -31,6 +34,18 @@ var essence_chance := 0.0
 var state := State.IDLE
 var target: Player
 var visual: PlayerVisual
+var is_boss := false
+
+# per-monster combat values (data/monsters.gd, defaults = the constants above)
+var _radius := RADIUS
+var _aggro := AGGRO_RANGE
+var _attack_range := ATTACK_RANGE
+var _telegraph := TELEGRAPH_TIME
+var _recover := RECOVER_TIME
+var _lunge_mult := LUNGE_SPEED_MULT
+var _attacks: Array = [{"kind": "lunge", "anim": "attack", "weight": 1}]
+var _attack: Dictionary = {}       # the move being telegraphed / done right now
+var _kb_mult := 1.0
 
 var _t := 0.0
 var _kb := Vector2.ZERO
@@ -56,7 +71,7 @@ func add_poison(dps: float, seconds: float) -> void:
 func _noticed_range() -> float:
 	if target != null and is_instance_valid(target) and target.racial.stealthed:
 		return 0.0
-	return AGGRO_RANGE * RacialSystem.passive("noise", 1.0) if GameState.race == "elf" else AGGRO_RANGE
+	return _aggro * RacialSystem.passive("noise", 1.0) if GameState.race == "elf" else _aggro
 
 
 ## Build an enemy of this kind at a world position. `rng` is the floor's seeded generator.
@@ -78,12 +93,24 @@ func _ready() -> void:
 	speed = float(data["speed"])
 	gold_range = data["gold"]
 	essence_chance = float(data["essence_chance"])
+	_radius = float(data.get("radius", RADIUS))
+	_aggro = float(data.get("aggro", AGGRO_RANGE))
+	_attack_range = float(data.get("attack_range", ATTACK_RANGE))
+	_telegraph = float(data.get("telegraph", TELEGRAPH_TIME))
+	_recover = float(data.get("recover", RECOVER_TIME))
+	_lunge_mult = float(data.get("lunge_mult", LUNGE_SPEED_MULT))
+	if data.has("attacks"):
+		_attacks = data["attacks"]
+	is_boss = bool(data.get("boss", false))
+	if is_boss:
+		add_to_group("bosses")
+		_kb_mult = 0.15
 	add_to_group("enemies")
 	add_to_group("fogged")
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
-	circle.radius = RADIUS
+	circle.radius = _radius
 	shape.shape = circle
 	add_child(shape)
 	visual = PlayerVisual.new()
@@ -129,7 +156,8 @@ func _physics_process(delta: float) -> void:
 		State.CHASE:
 			if dist > LOSE_RANGE or dist == INF or hidden:
 				_go(State.IDLE)
-			elif dist <= ATTACK_RANGE:
+			elif dist <= _reach():
+				_attack = _pick_attack(dist)
 				_go(State.TELEGRAPH)
 			else:
 				velocity = to_player.normalized() * speed + _kb
@@ -137,18 +165,22 @@ func _physics_process(delta: float) -> void:
 			velocity = _kb
 			if dist < INF:
 				_lunge_dir = to_player.normalized()
-			if _t >= TELEGRAPH_TIME:
-				_go(State.LUNGE)
+			if _t >= float(_attack.get("telegraph", _telegraph)):
+				_go(State.SLAM if _attack.get("kind", "lunge") == "slam" else State.LUNGE)
+		State.SLAM:
+			velocity = _kb
+			if _t >= 0.25:
+				_go(State.RECOVER)
 		State.LUNGE:
-			velocity = _lunge_dir * speed * LUNGE_SPEED_MULT + _kb
-			if not _hit_player and dist <= RADIUS + Player.RADIUS + 8.0:
+			velocity = _lunge_dir * speed * _lunge_mult + _kb
+			if not _hit_player and dist <= _radius + Player.RADIUS + 8.0:
 				_hit_player = true
 				target.take_damage(damage, global_position)
 			if _t >= LUNGE_TIME:
 				_go(State.RECOVER)
 		State.RECOVER:
 			velocity = _kb
-			if _t >= RECOVER_TIME:
+			if _t >= _recover:
 				_go(State.CHASE if dist <= LOSE_RANGE else State.IDLE)
 	move_and_slide()
 	if state == State.CHASE and visual != null:
@@ -161,10 +193,16 @@ func _go(next: State) -> void:
 	match next:
 		State.TELEGRAPH:
 			_hit_player = false
-			visual.play_attack(_lunge_dir if _lunge_dir != Vector2.ZERO else Vector2.RIGHT)
+			var anim := str(_attack.get("anim", "attack"))
+			visual.play_attack(_lunge_dir if _lunge_dir != Vector2.ZERO else Vector2.RIGHT, anim)
 			AudioManager.voice(id, "aggro", -4.0)                       # the monster announces its attack in its own voice
 			AudioManager.play("telegraph", -6.0)
 			_pulse_red()
+			if _attack.get("kind", "lunge") == "slam":                  # show where it will land, so it can be escaped
+				SlamWarning.spawn(get_parent(), global_position, float(_attack.get("radius", 96.0)),
+					float(_attack.get("telegraph", _telegraph)))
+		State.SLAM:
+			_do_slam()
 		State.LUNGE:
 			AudioManager.voice(id, "attack", -3.0)
 		State.CHASE:
@@ -177,7 +215,7 @@ func apply_hit(dmg: float, from: Vector2, knockback: float) -> void:
 	if state == State.DEAD:
 		return
 	hp -= dmg
-	_kb = (global_position - from).normalized() * knockback * 2.2
+	_kb = (global_position - from).normalized() * knockback * 2.2 * _kb_mult
 	AudioManager.play("hit", -2.0)
 	if hp > 0.0:                                  # `hp` was already reduced above
 		AudioManager.voice(id, "hurt", -4.0)       # (a killing blow plays the death cry instead)
@@ -188,10 +226,48 @@ func apply_hit(dmg: float, from: Vector2, knockback: float) -> void:
 		return
 	if state == State.IDLE:
 		_go(State.CHASE)
-	elif state == State.TELEGRAPH:
-		_go(State.RECOVER)        # a clean hit interrupts the wind-up
-	if visual != null:
+	elif state == State.TELEGRAPH and not is_boss:
+		_go(State.RECOVER)        # a clean hit interrupts the wind-up (bosses keep going: you have to dodge)
+	if visual != null and not (is_boss and state in [State.TELEGRAPH, State.LUNGE, State.SLAM]):
 		visual.play_hurt()
+
+
+## Longest reach of any attack: closer than this, the monster starts a telegraph.
+func _reach() -> float:
+	var r := _attack_range
+	for a: Dictionary in _attacks:
+		r = maxf(r, float(a.get("range", _attack_range)))
+	return r
+
+
+## Weighted pick among the attacks that can reach the player from here.
+func _pick_attack(dist: float) -> Dictionary:
+	var ok: Array = []
+	var total := 0
+	for a: Dictionary in _attacks:
+		if dist <= float(a.get("range", _attack_range)):
+			ok.append(a)
+			total += int(a.get("weight", 1))
+	if ok.is_empty():
+		return _attacks[0]
+	var roll := _rng.randi_range(1, maxi(1, total))
+	for a: Dictionary in ok:
+		roll -= int(a.get("weight", 1))
+		if roll <= 0:
+			return a
+	return ok[-1]
+
+
+## Ground slam: everyone inside the ring takes the hit, the camera shakes, debris ring.
+func _do_slam() -> void:
+	var r := float(_attack.get("radius", 96.0))
+	RoarRing.spawn(get_parent(), global_position, r)
+	AudioManager.play("boss_slam", -2.0)
+	if target != null and is_instance_valid(target) and not target.dead:
+		if target.global_position.distance_to(global_position) <= r + Player.RADIUS:
+			target.take_damage(roundi(damage * float(_attack.get("damage_mult", 1.0))), global_position)
+		if target.combat != null:
+			target.combat._shake(6.0, 0.35)
 
 
 func _update_tint() -> void:

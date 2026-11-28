@@ -348,12 +348,17 @@ func _process(_delta: float) -> void:
 		_clock.text = "%s   HP %d/%d%s   Exit %s" % [
 			timer.clock_text(), GameState.hp, GameState.max_hp, carried, _portal_status()]
 	if not portals.is_empty() and not _ended:
-		var open_now := not timer.collapsing and timer.time_left <= ExitPortal.OPEN_AT_LEFT
+		var open_now := _exits_open()
 		for p in portals:
 			p.set_open(open_now)
 			if p.check_enter(player.global_position):
 				break
 		_collect_crystals()
+
+
+## Whether the exits are open right now. Level 1: late in the run, until the collapse. Floor2 overrides it.
+func _exits_open() -> bool:
+	return not timer.collapsing and timer.time_left <= ExitPortal.OPEN_AT_LEFT
 
 
 func _portal_status() -> String:

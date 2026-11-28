@@ -117,6 +117,23 @@ const WEREWOLF_ANIMS := {
 	"hurt": [2, 8.0, false],
 	"death": [2, 4.0, false],
 }
+# Level 2 (Whispering Ruins), cut by tools/slice_level2_monsters.py. Painted art, drawn at 0.5x like the others.
+const SHADOW_STALKER_ANIMS := {
+	"idle": [2, 3.0, true],
+	"walk": [8, 11.0, true],
+	"attack": [8, 14.0, false],      # pounce leap: crouch, leap, slash on frame 4, land
+	"attack2": [8, 13.0, false],     # shadow claw swipe, trail on frame 3
+	"hurt": [2, 8.0, false],
+	"death": [6, 8.0, false],        # collapses and dissolves into smoke
+}
+const SHADOW_BEHEMOTH_ANIMS := {
+	"idle": [1, 1.0, true],
+	"walk": [8, 8.0, true],
+	"attack": [6, 10.0, false, [1.2, 1.2, 1.0, 0.8, 1.0, 1.3]],        # heavy claw swipe, lands on frame 3
+	"slam": [7, 9.0, false, [3.0, 3.6, 2.0, 1.3, 1.2, 1.0, 1.3]],      # arms up for the 1.1 s telegraph, ground hit on frame 4
+	"hurt": [2, 8.0, false],
+	"death": [4, 5.0, false, [1.0, 1.2, 1.4, 2.0]],
+}
 
 const LOOKS := {
 	"human": {"anims": KNIGHT_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 2, "slash": 1.0},  # ~48 px
@@ -125,6 +142,8 @@ const LOOKS := {
 	"goblin": {"anims": GOBLIN_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 1, "slash": 0.0, "steps": false},
 	"orc": {"anims": ORC_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 3, "slash": 0.0, "steps": false},
 	"werewolf": {"anims": WEREWOLF_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0, "steps": false},
+	"shadow_stalker": {"anims": SHADOW_STALKER_ANIMS, "scale": 0.5, "feet": 2.0, "hit_frame": 4, "slash": 0.0, "steps": false},   # ~48 px long
+	"shadow_behemoth": {"anims": SHADOW_BEHEMOTH_ANIMS, "scale": 0.5, "feet": 2.0, "hit_frame": 3, "slash": 0.0, "steps": false}, # ~81 px boss
 }
 const PLAYER_CHARACTERS := ["human", "elf", "barbarian"]
 const REQUIRED := ["idle", "walk", "attack", "hurt", "death"]

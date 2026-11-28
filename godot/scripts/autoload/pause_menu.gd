@@ -12,7 +12,7 @@ extends CanvasLayer
 ## It exists in the Hub only. In the cave there is no way out of a run from this menu: you leave through an exit
 ## portal or you die. The menu there is just a pause (Resume only), so a bad run cannot be abandoned for free.
 
-const ALLOWED := ["hub.tscn", "floor.tscn"]
+const ALLOWED := ["hub.tscn", "floor.tscn", "floor2.tscn"]
 const TITLE_SCENE := "res://scenes/title.tscn"
 const PANEL_SIZE := Vector2(400.0, 290.0)          # Hub: Resume + Exit to Main Menu
 const PANEL_SIZE_CAVE := Vector2(400.0, 230.0)     # cave: Resume + the "no way out" line
@@ -99,7 +99,7 @@ func _on_exit() -> void:
 
 
 func _in_cave() -> bool:
-	return _scene != null and _scene.scene_file_path.get_file() == "floor.tscn"
+	return _scene != null and _scene.scene_file_path.get_file() in ["floor.tscn", "floor2.tscn"]
 
 
 # ------------------------------------------------------------------ look

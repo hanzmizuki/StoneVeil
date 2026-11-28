@@ -12,6 +12,7 @@ extends Node
 ##   dying or giving up (Esc to the hub) loses the bag, like run gold.
 ## No other script needs to call this; it only listens.
 
+const RUN_SCENES := ["floor.tscn", "floor2.tscn"]   # every labyrinth level
 const PICK_RANGE := 26.0
 const HUD_LAYER := 50              # above the fog layer
 const MSG_TIME := 2.2
@@ -50,9 +51,9 @@ func _on_node_added(n: Node) -> void:
 ## Scene changes decide what happens to the bag.
 func _on_scene(scene: Node) -> void:
 	var path := scene.scene_file_path
-	if path.ends_with("floor.tscn") or path.ends_with("hub.tscn"):
+	if path.get_file() in RUN_SCENES or path.ends_with("hub.tscn"):
 		_add_bag_window(scene, path.ends_with("hub.tscn"))
-	if path.ends_with("floor.tscn"):
+	if path.get_file() in RUN_SCENES:
 		_in_run = true
 		_build_hud(scene)                  # the bag keeps what you packed in town (Tab)
 	elif path.ends_with("run_result.tscn"):
