@@ -30,6 +30,7 @@ var _canvas: Control
 var _title: Label
 var _sub: Label
 var _gold: Label
+var _card_icon: TextureRect
 var _card_name: Label
 var _card_meta: Label
 var _card_desc: Label
@@ -114,8 +115,17 @@ func _build() -> void:
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(portrait)
 
+	_card_icon = TextureRect.new()                 # skill art on the details card (set in _refresh)
+	_card_icon.position = Vector2(PANEL.end.x - 330 + 300 - 22 - 64, 160 + 16)
+	_card_icon.size = Vector2(64, 64)
+	_card_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_card_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_card_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_icon.z_index = 1
+	add_child(_card_icon)
+
 	var info := Traits.racial(_race)
-	_title = _label(str(info["name"]).to_upper(), 24, _col, Vector2(PANEL.position.x + 30, 64), 250)
+	_title =_label(str(info["name"]).to_upper(), 24, _col, Vector2(PANEL.position.x + 30, 64), 250)
 	_sub = _wrapped("%s\n%s" % [_npc, str(info["blurb"])], 15, MUTED, Vector2(PANEL.position.x + 30, 100), 240)
 	_gold = _label("", 22, Color("ffe28a"), Vector2(PANEL.end.x - 300, 62), 270)
 	_gold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -232,6 +242,8 @@ func _refresh() -> void:
 	var lvl := _level(_selected)
 	var root := int(t.get("branch", -1)) == -1
 	_card_name.text = str(t["name"])
+	_card_icon.texture = Skills.icon(_selected) if root else null
+	_card_icon.visible = _card_icon.texture != null
 	if root:
 		_card_meta.text = "Ultimate  -  key %s  -  Lv %d/%d" % [Keys.label(KEY_Q), lvl, int(t["max"])]
 	else:

@@ -45,5 +45,32 @@ const AIM_MOUSE_RADIUS := 70.0
 const AIM_CONE_DEG := 28.0
 
 
+## Skill / trait id -> icon file in assets/ui/skills/. Covers E, R, the Q ultimates (trait ids) and the free passives.
+const ICONS := {
+	"iron_guard": "iron_guard", "earthshaker": "earthshaker", "tat_surge": "unbreakable",
+	"aura_wave_e": "aura_burst", "shield_guard": "shield_guard", "aura_burst": "aura_release",
+	"spirit_mend": "spirit_mend", "elemental_arrow": "elemental_arrow", "shadow_veil": "spirit_bloom",
+}
+## Free racial passive icons, by race.
+const PASSIVE_ICONS := {"barbarian": "tattoos", "elf": "essence", "human": "aura"}
+
+
 static func for_race(race: String) -> Dictionary:
 	return SKILLS.get(race, SKILLS["human"])
+
+
+## The icon texture for a skill or trait id, or null when there is none.
+static func icon(id: String) -> Texture2D:
+	var file: String = ICONS.get(id, "")
+	return _load_icon(file)
+
+
+static func passive_icon(race: String) -> Texture2D:
+	return _load_icon(PASSIVE_ICONS.get(race, ""))
+
+
+static func _load_icon(file: String) -> Texture2D:
+	var path := "res://assets/ui/skills/%s.png" % file
+	if file == "" or not ResourceLoader.exists(path):
+		return null
+	return load(path) as Texture2D

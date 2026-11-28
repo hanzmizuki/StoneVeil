@@ -158,6 +158,14 @@ func _build_bar() -> void:
 		p.add_theme_stylebox_override("panel", sb)
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_bar.add_child(p)
+		var icon := TextureRect.new()               # skill art (data/skills.gd icon), under the cooldown curtain
+		icon.position = Vector2(2, 2)
+		icon.size = Vector2(SLOT - 4, SLOT - 4)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_SCALE
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.add_child(icon)
 		var shade := ColorRect.new()                # cooldown: a dark curtain that shrinks
 		shade.color = Color(0, 0, 0, 0.6)
 		shade.position = Vector2(2, 2)
@@ -168,6 +176,8 @@ func _build_bar() -> void:
 		key_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var cd_l := _lbl(p, "", 22, Color.WHITE, Vector2(0, 12))             # cooldown big in the middle
 		var name_l := _lbl(p, "", 10, Color("c8d6ee"), Vector2(0, 44))       # name along the bottom
+		var icon_id: String = str(Traits.root(GameState.race)["id"]) if k == "Q" else str(_skills[k]["id"])
+		icon.texture = Skills.icon(icon_id)
 		_slots[k] = {"panel": p, "shade": shade, "cd": cd_l, "name": name_l, "key": key_l}
 		x += SLOT + 12.0
 
