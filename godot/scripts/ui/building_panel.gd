@@ -100,6 +100,8 @@ func set_rows(rows: Array) -> void:
 			n.add_theme_font_size_override("font_size", 14)
 			n.add_theme_color_override("font_color", Color("9fb3d9"))
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # long notes wrap inside the panel instead of
+			n.custom_minimum_size = Vector2(W - 48.0, 0.0)     # stretching every button past its right edge
 			_rows_box.add_child(n)
 	_fit(rows)
 
@@ -109,13 +111,19 @@ func _fit(rows: Array) -> void:
 	var h := 0.0
 	for r: Dictionary in rows:
 		h += 46.0 + 8.0
-		if str(r.get("note", "")) != "":
-			h += 19.0 + 8.0
+		var note := str(r.get("note", ""))
+		if note != "":
+			h += 19.0 * _note_lines(note) + 8.0
 	var total := clampf(_rows_box.position.y + h + 56.0, 420.0, 680.0)
 	_panel.size.y = total
 	_panel.position.y = maxf(20.0, (720.0 - total) / 2.0)
 	_rows_box.size.y = h
 	_msg.position.y = total - 44.0
+
+
+## Rough line count of a wrapped note (14 px font, about 7 px per character across the button width).
+func _note_lines(note: String) -> int:
+	return maxi(1, ceili(note.length() * 7.0 / (W - 48.0)))
 
 
 func say(s: String) -> void:

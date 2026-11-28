@@ -31,7 +31,7 @@ const RACES := {
 	"barbarian": {
 		"name": "Barbarian",
 		"blurb": "Slow tank with a heavy axe smash. Hits hard, takes a beating.",
-		"intro": "res://assets/video/barbarian_intro.ogv",   # cutscene after picking this race (Ogg Theora); missing = no cutscene
+		"intro": "res://assets/video/barbarian_intro.ogv",   # motion-comic cutscene, made by tools/make_cutscene.py barbarian
 		"hp": 140, "speed": 0.85, "damage": 1.5,
 		# overhead smash (raise, hold, swing, axe hits the ground on frame 4); ~0.7 s, so the cooldown
 		# is longer than the swing. "attack_sweep" is the forward push that looked like a spear jab.

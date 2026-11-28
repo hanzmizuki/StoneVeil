@@ -174,15 +174,9 @@ func get_essence_passive(p_type: String, default_val: float = 0.0) -> float:
 
 
 func _apply_essence_passives() -> void:
-	# Update max HP if any essence adds max HP
-	var bonus_hp := int(get_essence_passive("max_hp", 0.0))
-	var race_base := int(Races.get_race(race).get("hp", 100))
-	var trait_bonus := 0
-	for t_id in trait_levels:
-		if t_id == "tat_vitality":
-			trait_bonus += trait_levels[t_id] * 20
-	max_hp = race_base + trait_bonus + bonus_hp
-	hp = mini(hp, max_hp)
+	# max HP = race base + traits + Essences, worked out in one place (RacialSystem) so equipping an Essence and
+	# buying a trait can never undo each other
+	RacialSystem.apply_to_state()
 
 
 
@@ -419,9 +413,10 @@ func load_save() -> bool:
 	torch_radius = int(d.get("torch_radius", torch_radius))
 	equipped_essences = d.get("equipped_essences", equipped_essences)
 	floors_cleared = int(d.get("floors_cleared", floors_cleared))
+	torch_radius_mult = float(d.get("torch_radius_mult", 1.0))          # Torch Oil (was saved but never read back)
+	soul_strain_level = int(d.get("soul_strain_level", 0))
 	race = str(d.get("race", race))   # old saves without a race stay human
-	var tl: Variant = d.get("trait_levels", {})
-	trait_levels = tl if typeof(tl) == TYPE_DICTIONARY else {}
+	trait_levels = _int_dict(d.get("trait_levels", {}))      # JSON brings numbers back as floats
 	base_max_hp = int(d.get("base_max_hp", int(Races.get_race(race)["hp"])))
 	var st: Variant = d.get("stash", {})
 	stash = {}

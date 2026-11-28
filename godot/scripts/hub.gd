@@ -594,7 +594,7 @@ func _show_torch(b: Dictionary) -> void:
 		{"text": "Torch is at its maximum" if maxed else "Upgrade torch  +%d  (%dg)" % [HubData.TORCH_STEP, HubData.TORCH_COST],
 		 "enabled": not maxed, "on_press": _upgrade_torch},
 		{"text": "Refined Torch Oil  +15%% Radius  (40g)",
-		 "enabled": GameState.gold >= 40 and GameState.torch_radius_mult < 2.5, "on_press": _torch_oil,
+		 "enabled": GameState.gold >= 40 and GameState.torch_radius_mult < 2.5 and not maxed, "on_press": _torch_oil,
 		 "note": "Current radius multiplier: x%.2f" % GameState.torch_radius_mult}
 	]
 	_show(b, "Torch radius %d / %d    Gold %d" % [GameState.torch_radius, HubData.TORCH_MAX, GameState.gold], rows)
@@ -618,8 +618,11 @@ func _torch_oil() -> void:
 	if GameState.gold < 40:
 		return
 	GameState.gold -= 40
+	# scale the torch you already have (upgrades included) by the new oil multiplier; it used to reset the radius
+	# to 150 x multiplier, so buying oil after torch upgrades made the torch SMALLER
+	var old_mult := GameState.torch_radius_mult
 	GameState.torch_radius_mult += 0.15
-	GameState.torch_radius = roundi(150.0 * GameState.torch_radius_mult)
+	GameState.torch_radius = mini(HubData.TORCH_MAX, roundi(GameState.torch_radius * GameState.torch_radius_mult / old_mult))
 	AudioManager.play("torch_upgrade")
 	_spent()
 	_show_torch(_open_building)

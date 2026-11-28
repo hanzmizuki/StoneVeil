@@ -26,7 +26,7 @@ FADE = 0.7                        # fade from/to black at the start and end
 FONT = "C:/Windows/Fonts/georgia.ttf"
 MUSIC = os.path.join(ROOT, "godot", "assets", "audio", "music")
 
-# shot: (image, seconds, move)   move: "down"/"up" = pan, "in"/"out" = zoom
+# shot: (image, seconds, move)   move: "down"/"up" = pan, "in"/"out" = zoom, "top" = zoom in on the top (faces)
 # lines: (start, end, text)      music: (start, end, track)
 CUTSCENES = {
     "human": {
@@ -37,6 +37,16 @@ CUTSCENES = {
                   (7.2, 10.4, "Raphdonia. They say the labyrinth pays... if you come back."),
                   (14.2, 17.4, "Steel breaks. Will does not."),
                   (26.0, 29.4, "One more month. One more oath kept.")],
+        "music": [(0.0, 10.5, "menu_music"), (10.5, 20.5, "boss_music"), (20.5, 30.0, "town_ambient")],
+    },
+    "barbarian": {
+        "shots": [("01", 4.0, "in"), ("02", 3.0, "top"), ("03", 3.5, "in"), ("04", 3.5, "up"), ("05", 3.5, "out"),
+                  ("06", 3.0, "in"), ("07", 3.0, "down"), ("08", 3.0, "in"), ("09", 3.5, "out")],
+        "lines": [(0.5, 4.3, "Winter came early. The racks stayed empty."),
+                  (4.5, 6.9, "The elders woke the old marks on my skin."),
+                  (7.2, 10.4, "Raphdonia. Soft people, behind hard walls."),
+                  (14.2, 17.4, "Hit it until it stops moving."),
+                  (25.8, 29.4, "Pay the collector. Feed the clan. Go back down.")],
         "music": [(0.0, 10.5, "menu_music"), (10.5, 20.5, "boss_music"), (20.5, 30.0, "town_ambient")],
     },
     "elf": {
@@ -79,11 +89,13 @@ def shot_frames(path, seconds, move):
     for i in range(n):
         k = i / max(1, n - 1)
         k = k * k * (3 - 2 * k)                    # ease in and out
-        zoom = {"in": 1.0 + 0.10 * k, "out": 1.10 - 0.10 * k}.get(move, 1.04)
+        zoom = {"in": 1.0 + 0.10 * k, "top": 1.0 + 0.10 * k, "out": 1.10 - 0.10 * k}.get(move, 1.04)
         cw, ch = base_w / zoom, base_h / zoom
         cx = iw / 2
         if move == "down":
             cy = ch / 2 + (ih - ch) * (0.15 + 0.6 * k)
+        elif move == "top":                        # zoom in but keep the upper part (faces) in frame
+            cy = ch / 2 + (ih - ch) * 0.08
         elif move == "up":
             cy = ch / 2 + (ih - ch) * (0.75 - 0.6 * k)
         else:

@@ -21,7 +21,8 @@ static func passive(name: String, default_value := 0.0) -> float:
 
 ## Recompute max HP from the race base plus traits; any HP gained is also healed (a reward, not a trap).
 static func apply_to_state() -> void:
-	var new_max := GameState.base_max_hp + roundi(stat("max_hp"))
+	# the ONE max HP formula: race base + trait bonuses + Essence bonuses (GameState._apply_essence_passives calls this)
+	var new_max := GameState.base_max_hp + roundi(stat("max_hp")) + roundi(GameState.get_essence_passive("max_hp", 0.0))
 	var gained := new_max - GameState.max_hp
 	GameState.max_hp = new_max
 	if gained > 0:
