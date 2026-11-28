@@ -111,17 +111,15 @@ func _process(_delta: float) -> void:
 	var zoom := _player.get_viewport().get_canvas_transform().get_scale().x
 	_fog_mat.set_shader_parameter("center", _player.get_global_transform_with_canvas().origin)
 	_fog_mat.set_shader_parameter("radius", float(GameState.torch_radius) * zoom)
-	_hud.text = "Month %d    HP %d/%d    Gold %d    Torch %d    [Esc] Hub\n[LMB] attack  [H] hurt  [K] die  [R] revive  [1]human [2]elf [3]barbarian  [M] mute" % [
+	_hud.text = "Month %d    HP %d/%d    Gold %d    Torch %d    [Esc] Hub\n[LMB] slash  [RMB] roar (3s)  [H] hurt  [K] die  [R] revive  [1]human [2]elf [3]barbarian  [M] mute" % [
 		GameState.month, GameState.hp, GameState.max_hp, GameState.gold, GameState.torch_radius]
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_tree().change_scene_to_file("res://scenes/hub.tscn")
-	# Animation preview keys. Real combat (CP4) replaces these with proper input actions.
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_player.visual.play_attack(_player.facing)
-	elif event is InputEventKey and event.pressed and not event.echo:
+	# LMB / RMB are handled by PlayerCombat. These keys are animation preview only.
+	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_H: _player.visual.play_hurt()
 			KEY_K: _player.visual.play_death()
