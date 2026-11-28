@@ -35,6 +35,10 @@ func _ready() -> void:
 	intro.append(_style(UI.button(self, "New Game", 400, _new_game, BTN_WIDTH)))
 	if GameState.has_save():
 		intro.append(_style(UI.button(self, "Continue", 466, _continue, BTN_WIDTH)))
+	# A browser tab cannot be closed by the game (quit() there just freezes the page), so the button is desktop-only.
+	if not OS.has_feature("web"):
+		var exit_y := 532.0 if GameState.has_save() else 466.0
+		intro.append(_style(UI.button(self, "Exit Game", exit_y, _exit_game, BTN_WIDTH)))
 	intro.append(_outlined(UI.label(self, "WASD move    Mouse aim    LMB attack    RMB roar    Esc menu", 688, 15, Color("b9c7e6")), 4))
 	# In a browser nothing can play until the first click, so say so. It disappears the moment sound is on.
 	if OS.has_feature("web") and not AudioManager.is_unlocked():
@@ -260,6 +264,10 @@ func _play_intro(items: Array[Control]) -> void:
 		tw.tween_property(c, "position:y", end_y, 0.5).set_delay(delay).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		delay += 0.12
 	get_tree().create_timer(1.0).timeout.connect(fade.queue_free)
+
+
+func _exit_game() -> void:
+	get_tree().quit()
 
 
 func _new_game() -> void:
