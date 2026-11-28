@@ -16,6 +16,8 @@ const SELL_PRICE := {
 	"goblin_ear": 6,
 	"orc_tusk": 25,
 	"wolf_pelt": 35,
+	"shadow_claw": 30,
+	"behemoth_horn": 150,
 }
 
 const BUY_STOCK := {}

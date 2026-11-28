@@ -72,6 +72,14 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([Vector2(-3, 1), Vector2(4, -4)]), c.darkened(0.4), 1.0)
 		"orc_tusk":
 			draw_colored_polygon(PackedVector2Array([Vector2(-5, 3), Vector2(-2, -1), Vector2(3, -5), Vector2(6, -6), Vector2(2, 0), Vector2(-3, 4)]), c)
+		"shadow_claw":
+			for k in 3:   # three curved purple talons
+				var o := Vector2(-3 + k * 3, 0)
+				draw_colored_polygon(PackedVector2Array([o + Vector2(-1, 4), o + Vector2(1, 4), o + Vector2(2, -2), o + Vector2(0, -5)]), c)
+			draw_circle(Vector2(0, 4), 2.5, Color(c, 0.35))
+		"behemoth_horn":
+			draw_colored_polygon(PackedVector2Array([Vector2(-6, 4), Vector2(-3, -1), Vector2(2, -5), Vector2(7, -7), Vector2(3, -1), Vector2(-2, 5)]), c)
+			draw_polyline(PackedVector2Array([Vector2(-4, 3), Vector2(1, -2), Vector2(6, -6)]), Color("ff5533"), 1.0)   # ember vein
 		"wolf_pelt":
 			draw_circle(Vector2(0, 0), 4.5, c)
 			draw_circle(Vector2(-4, -2), 2.5, c)

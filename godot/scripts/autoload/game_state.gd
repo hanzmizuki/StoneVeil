@@ -10,6 +10,7 @@ var max_hp := 100
 var torch_radius := 150
 var equipped_essences: Array = [null, null, null]
 var floors_cleared := 0
+var next_level := 1        # which labyrinth the Cave Mouth sends you to (1 or 2; not saved). Level 2 unlocks after floors_cleared >= 1
 var race := "human"         # chosen on the race-select screen, see data/races.gd
 var trait_levels := {}      # trait id -> level (0-3), bought in the Hub, see data/traits.gd
 var base_max_hp := 100      # race HP before trait bonuses; max_hp = base_max_hp + trait max_hp

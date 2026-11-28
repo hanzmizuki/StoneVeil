@@ -10,7 +10,7 @@ extends CanvasLayer
 ##
 ## "Exit to Main Menu" goes back to the title screen (where the Exit Game button quits the program).
 
-const ALLOWED := ["hub.tscn", "floor.tscn"]
+const ALLOWED := ["hub.tscn", "floor.tscn", "floor2.tscn"]
 const TITLE_SCENE := "res://scenes/title.tscn"
 const PANEL_SIZE := Vector2(400.0, 290.0)
 const BTN_SIZE := Vector2(320.0, 56.0)
@@ -92,7 +92,7 @@ func _on_exit() -> void:
 
 
 func _in_cave() -> bool:
-	return _scene != null and _scene.scene_file_path.get_file() == "floor.tscn"
+	return _scene != null and _scene.scene_file_path.get_file() in ["floor.tscn", "floor2.tscn"]
 
 
 # ------------------------------------------------------------------ look

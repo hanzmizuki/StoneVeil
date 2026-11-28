@@ -486,13 +486,18 @@ func _open_cave(b: Dictionary) -> void:
 	if due:
 		rows.append({"text": "The collector is waiting.", "enabled": false})
 	else:
-		rows.append({"text": "Enter the labyrinth", "enabled": GameState.hp > 0, "on_press": _enter_cave})
+		rows.append({"text": "Level 1: Crystal Caverns", "enabled": GameState.hp > 0, "on_press": _enter_cave.bind(1)})
+		var unlocked := GameState.floors_cleared >= 1
+		rows.append({"text": "Level 2: Whispering Ruins" if unlocked else "Level 2: Whispering Ruins (escape Level 1 first)",
+				"enabled": unlocked and GameState.hp > 0, "on_press": _enter_cave.bind(2),
+				"note": "Boss floor. Leave through the gate before the clock runs out, or the Shadow Behemoth wakes, seals it, and you must kill it to get out."})
 	_show(b, "Trips left this month: %d / %d.   Giving up or dying also uses a trip." % [
 		GameState.expeditions_left, HubData.EXPEDITIONS_PER_MONTH], rows)
 
 
 ## Step 1: "Enter the labyrinth" does not leave yet. First pick who comes along (TeammateData.MAX_TEAMMATES of them).
-func _enter_cave() -> void:
+func _enter_cave(level := 1) -> void:
+	GameState.next_level = level
 	if GameState.tax_is_due():
 		_panel.say("The collector is waiting.")
 		return
@@ -519,7 +524,7 @@ func _go_in(teammate_id: String) -> void:
 	_leaving = true
 	AudioManager.play("door")
 	PlayerVisual.character = GameState.race
-	_fade_out_then("res://scenes/floor.tscn")
+	_fade_out_then("res://scenes/floor2.tscn" if GameState.next_level == 2 else "res://scenes/floor.tscn")
 
 
 # -- Tax Office

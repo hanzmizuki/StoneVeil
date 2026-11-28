@@ -56,6 +56,16 @@ const ITEMS := {
 		"desc": "Drink in the cave: take 25% less damage for 30 s.", "use": {"buff": {"damage_taken": 0.25}, "time": 30.0},
 		"color": Color("9fb4d8"),
 	},
+	"shadow_claw": {
+		"name": "Shadow Claw", "kind": "material", "rarity": "rare", "weight": 1,
+		"desc": "A stalker's claw. It leaves a faint purple smear.",
+		"color": Color("8a5cff"),
+	},
+	"behemoth_horn": {
+		"name": "Behemoth Horn", "kind": "material", "rarity": "epic", "weight": 2,
+		"desc": "Trophy of the Whispering Ruins. Proof you beat it.",
+		"color": Color("2b2533"),
+	},
 	"essence_orb": {
 		"name": "Essence Orb", "kind": "essence", "rarity": "epic", "weight": 1,
 		"desc": "An unknown Essence. Bring it home to the Altar.",
