@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="62%" r="50%">
+      <stop offset="0" stop-color="#7fd8ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7fd8ff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- soft glow behind the cluster -->
+  <circle cx="32" cy="38" r="30" fill="url(#glow)"/>
+  <!-- ground shadow -->
+  <ellipse cx="32" cy="57" rx="19" ry="4" fill="#0a0f1a" opacity="0.55"/>
+
+  <!-- left small crystal -->
+  <polygon points="13,56 10,38 17,29 22,40 22,56" fill="#3f8fd6"/>
+  <polygon points="17,29 22,40 22,56 17,56" fill="#2a6db0"/>
+  <polygon points="17,29 10,38 13,40 17,35" fill="#9be3ff"/>
+
+  <!-- right small crystal -->
+  <polygon points="42,56 42,42 47,31 55,40 52,56" fill="#3f8fd6"/>
+  <polygon points="47,31 55,40 52,56 47,56" fill="#2a6db0"/>
+  <polygon points="47,31 42,42 45,43 47,36" fill="#9be3ff"/>
+
+  <!-- main tall crystal -->
+  <polygon points="23,57 21,26 32,5 43,26 41,57" fill="#5fb6f2"/>
+  <polygon points="32,5 43,26 41,57 32,57" fill="#3f8fd6"/>
+  <polygon points="32,5 21,26 24,28 32,14" fill="#c9f2ff"/>
+  <polygon points="32,14 24,28 27,52 32,57" fill="#8fd4ff"/>
+  <!-- facet edges -->
+  <polyline points="21,26 32,32 43,26" fill="none" stroke="#2a6db0" stroke-width="1" stroke-linejoin="round"/>
+  <line x1="32" y1="32" x2="32" y2="57" stroke="#2a6db0" stroke-width="1"/>
+  <!-- sparkle -->
+  <polygon points="28,17 29,20 32,21 29,22 28,25 27,22 24,21 27,20" fill="#ffffff" opacity="0.9"/>
+</svg>
