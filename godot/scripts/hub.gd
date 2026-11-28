@@ -18,7 +18,7 @@ func _ready() -> void:
 	UI.button(self, "Pay Tax", 300, _pay_tax)
 	UI.button(self, "Heal (+%d HP, %dg)" % [HEAL_AMOUNT, HEAL_COST], 365, _heal)
 	UI.button(self, "Upgrade Torch (%dg)" % TORCH_COST, 430, _upgrade_torch)
-	UI.button(self, "Enter Labyrinth", 515, func(): _say("The labyrinth is not built yet..."))
+	UI.button(self, "Enter Labyrinth", 515, _enter_labyrinth)
 	_refresh()
 
 
@@ -31,6 +31,10 @@ func _refresh() -> void:
 
 func _say(s: String) -> void:
 	_msg.text = s
+
+
+func _enter_labyrinth() -> void:
+	get_tree().change_scene_to_file("res://scenes/test_room.tscn")
 
 
 func _pay_tax() -> void:

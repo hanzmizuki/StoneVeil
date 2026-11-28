@@ -1,0 +1,34 @@
+class_name Player
+extends CharacterBody2D
+## Top-down player. WASD moves, collides with walls via CharacterBody2D.
+
+const BASE_SPEED := 180.0
+const RADIUS := 10.0
+
+var speed_mult := 1.0
+var facing := Vector2.DOWN
+
+
+func _ready() -> void:
+	var shape := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = RADIUS
+	shape.shape = circle
+	add_child(shape)
+	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+
+
+func _physics_process(_delta: float) -> void:
+	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	velocity = dir * BASE_SPEED * speed_mult
+	move_and_slide()
+	var to_mouse := get_global_mouse_position() - global_position
+	if to_mouse.length() > 1.0:
+		facing = to_mouse.normalized()
+	queue_redraw()
+
+
+func _draw() -> void:
+	# Placeholder until the xzany sprite is added (license still to check).
+	draw_circle(Vector2.ZERO, RADIUS, Color("e8c07a"))
+	draw_line(Vector2.ZERO, facing * (RADIUS + 6.0), Color.WHITE, 3.0)
