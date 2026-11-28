@@ -66,6 +66,16 @@ func add_glow(world_pos: Vector2, world_radius: float = 60.0) -> void:
 	_glows.append(Vector3(world_pos.x, world_pos.y, world_radius))
 
 
+## Remove the glow at (or within a few pixels of) this world position, e.g. a crystal that was mined, so it
+## stops lighting the fog. Returns true if one was removed; positions are matched, so the other glows are kept.
+func remove_glow(world_pos: Vector2) -> bool:
+	for i in _glows.size():
+		if Vector2(_glows[i].x, _glows[i].y).distance_to(world_pos) < 4.0:
+			_glows.remove_at(i)
+			return true
+	return false
+
+
 func clear_glows() -> void:
 	_glows.clear()
 

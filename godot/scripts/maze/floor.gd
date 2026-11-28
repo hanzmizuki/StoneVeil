@@ -232,6 +232,7 @@ func _collect_crystals() -> void:
 	for c in _crystals.duplicate():
 		if player.global_position.distance_to(c.position) <= CRYSTAL_PICKUP_RADIUS:
 			_crystals.erase(c)
+			fog.remove_glow(c.position)          # a mined crystal stops glowing: no empty light left in the fog
 			GameState.run_gold += CRYSTAL_GOLD
 			AudioManager.play("stone_pickup")
 			var tw := create_tween()
