@@ -19,7 +19,8 @@ var bag := {}               # items picked up on the current expedition, id -> c
 var stash := {}             # items kept from escaped expeditions, id -> count (saved), see data/items.gd
 var shop_stock := {}        # Trading Post shelf: id -> how many are left (saved); rolled again every expedition
 var shop_key := ""          # which expedition the shelf was rolled for ("month-tripsleft")
-var expeditions_left := 3   # trips into the cave left this month (saved); at 0 the tax is due, see data/hub.gd
+var teammate := ""          # who comes into the cave with you ("" = going alone), chosen at the Cave Mouth, see data/teammates.gd
+var expeditions_left := 3  # trips into the cave left this month (saved); at 0 the tax is due, see data/hub.gd
 var muted := false
 var game_over_reason := ""  # not saved; passed to the GameOver scene
 
@@ -45,6 +46,7 @@ func reset() -> void:
 	shop_stock = {}
 	shop_key = ""
 	expeditions_left = HubData.EXPEDITIONS_PER_MONTH
+	teammate = ""
 	save()
 
 

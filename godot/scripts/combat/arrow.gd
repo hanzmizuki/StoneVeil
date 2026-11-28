@@ -21,7 +21,7 @@ var _hit: Array = []
 
 
 static func fire(parent: Node, from: Vector2, dir: Vector2, damage: float, knockback: float, max_distance: float,
-		poison := 0.0, pierce := 0, crit := false) -> void:
+		poison := 0.0, pierce := 0, crit := false, reveals_player := true) -> void:
 	var a := Arrow.new()
 	a._dir = dir.normalized()
 	a._damage = damage
@@ -35,7 +35,9 @@ static func fire(parent: Node, from: Vector2, dir: Vector2, damage: float, knock
 	a.rotation = a._dir.angle()
 	a.z_index = 2
 	parent.add_child(a)
-	# shooting reveals the archer
+	# shooting reveals the archer (a teammate's arrow passes reveals_player = false: it is not the player)
+	if not reveals_player:
+		return
 	for p in parent.get_tree().get_nodes_in_group("player"):
 		if p.has_method("on_shot"):
 			p.on_shot()

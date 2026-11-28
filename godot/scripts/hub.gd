@@ -14,6 +14,7 @@ var _hud: HudBar
 var _panel: BuildingPanel
 var _tree: TraitTree                # your own race's camp: the trait tree window
 var _prompt: Label
+var _hint: Label                    # bottom-left key hints, kept so they can follow the player's keyboard layout
 var _near: Dictionary = {}          # the building whose zone the player stands in ({} = none)
 var _open_building: Dictionary = {}
 var _trade_mode := "buy"            # Trading Post panel: "buy" (today's stock) or "sell"
@@ -200,14 +201,18 @@ func _build_ui() -> void:
 	_tree.closed.connect(_on_panel_closed)
 	_tree.changed.connect(func() -> void: _hud.refresh())
 	var hint := Label.new()
-	var set_hint := func() -> void:
-		hint.text = "%s walk    %s interact    Tab bag    %s mute" % [Keys.movement_label(), Keys.label(KEY_F), Keys.label(KEY_M)]
-	set_hint.call()
-	Keys.labels_changed.connect(set_hint)
+	_hint = hint
+	_refresh_hint()
+	Keys.labels_changed.connect(_refresh_hint)   # a method, not a lambda: Godot drops it when this scene is freed
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color(0.7, 0.78, 0.95, 0.7))
 	hint.position = Vector2(16, 690)
 	layer.add_child(hint)
+
+
+func _refresh_hint() -> void:
+	if _hint != null and is_instance_valid(_hint):
+		_hint.text = "%s walk    %s interact    Tab bag    %s mute" % [Keys.movement_label(), Keys.label(KEY_F), Keys.label(KEY_M)]
 
 
 func _fade_in() -> void:
@@ -486,6 +491,7 @@ func _open_cave(b: Dictionary) -> void:
 		GameState.expeditions_left, HubData.EXPEDITIONS_PER_MONTH], rows)
 
 
+## Step 1: "Enter the labyrinth" does not leave yet. First pick who comes along (TeammateData.MAX_TEAMMATES of them).
 func _enter_cave() -> void:
 	if GameState.tax_is_due():
 		_panel.say("The collector is waiting.")
@@ -493,8 +499,23 @@ func _enter_cave() -> void:
 	if GameState.hp <= 0:
 		_panel.say("You are too hurt to go in. Heal first.")
 		return
+	var rows := []
+	for id: String in TeammateData.available(GameState.race):
+		var t := TeammateData.get_teammate(id)
+		rows.append({"text": "Bring the %s" % str(t["name"]), "enabled": true, "note": str(t["blurb"]),
+				"on_press": _go_in.bind(id)})
+	rows.append({"text": "Go alone", "enabled": true, "on_press": _go_in.bind("")})
+	_show(_open_building, "Who comes into the labyrinth with you? (up to %d)   Trips left: %d" % [
+		TeammateData.MAX_TEAMMATES, GameState.expeditions_left], rows)
+
+
+## Step 2: the trip is only used up now, after the choice.
+func _go_in(teammate_id: String) -> void:
+	if GameState.tax_is_due() or GameState.hp <= 0:
+		return
 	if not GameState.use_expedition():
 		return
+	GameState.teammate = teammate_id
 	_leaving = true
 	AudioManager.play("door")
 	PlayerVisual.character = GameState.race

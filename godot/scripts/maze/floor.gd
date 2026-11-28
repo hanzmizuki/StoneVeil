@@ -156,6 +156,14 @@ func _spawn_player() -> void:
 	cam.limit_bottom = extent
 	cam.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
 	player.add_child(cam)
+	_spawn_teammate()
+
+
+## The companion picked at the Cave Mouth (GameState.teammate, "" = alone). It starts beside the player.
+func _spawn_teammate() -> void:
+	if GameState.teammate == "" or not TeammateData.TEAMMATES.has(GameState.teammate):
+		return
+	Teammate.spawn(self, GameState.teammate, player, player.position + Vector2(-TILE, 0.0))
 
 
 func _build_fog() -> void:
