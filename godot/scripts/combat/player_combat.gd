@@ -124,7 +124,7 @@ func _on_swing_landed() -> void:
 	if _race.get("attack", "melee") == "ranged":
 		var crit: float = _player.racial.consume_crit()          # Shadow Veil: the next arrow hits harder
 		var arrow_mult := 1.0 + RacialSystem.stat("arrow_damage")
-		var pierce := 1 if GameState.trait_level("spirit_arrow") >= 2 else 0
+		var pierce := roundi(RacialSystem.stat("pierce"))           # Piercing Gale (trait tree)
 		Arrow.fire(_player.get_parent(), _player.global_position, _swing_dir, dmg * arrow_mult * crit,
 				LIGHT_KNOCKBACK, float(_race.get("reach", 260.0)), RacialSystem.stat("poison"), pierce, crit > 1.0)
 		AudioManager.play("spit", -4.0)

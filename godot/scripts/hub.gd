@@ -12,6 +12,7 @@ const TILE := TownData.TILE
 var player: Player
 var _hud: HudBar
 var _panel: BuildingPanel
+var _tree: TraitTree                # your own race's camp: the trait tree window
 var _prompt: Label
 var _near: Dictionary = {}          # the building whose zone the player stands in ({} = none)
 var _open_building: Dictionary = {}
@@ -83,15 +84,71 @@ func _build_world() -> void:
 	for y in TownData.ROWS:
 		_blocked[Vector2i(0, y)] = true
 		_blocked[Vector2i(TownData.COLS - 1, y)] = true
-	for t: Vector2i in _blocked:
-		var body := StaticBody2D.new()
-		var shape := CollisionShape2D.new()
-		var rect := RectangleShape2D.new()
-		rect.size = Vector2(TILE, TILE)
-		shape.shape = rect
-		body.position = Vector2(t * TILE) + Vector2(TILE, TILE) / 2.0
-		body.add_child(shape)
-		add_child(body)
+	_build_collision()
+
+
+## Collision for the whole map in ONE body. Buildings block where their picture is actually drawn (the picture can
+## be offset from its tile footprint), minus a strip at the bottom so you can stand at the door. Trees and the map edge
+## are tile boxes merged into long rectangles, so the player slides along them instead of snagging on the seams
+## between one-tile boxes (the old "stuck at the building base" bug).
+func _build_collision() -> void:
+	var body := StaticBody2D.new()
+	add_child(body)
+	var building_tiles := {}
+	for b: Dictionary in TownData.BUILDINGS:
+		var r := TownData.footprint(b)
+		for x in range(r.position.x, r.end.x):
+			for y in range(r.position.y, r.end.y):
+				building_tiles[Vector2i(x, y)] = true
+		_add_box(body, _building_block_rect(b))
+	# remaining blocked tiles: merge each row into runs, then stack equal runs downwards
+	var runs := {}                                   # Vector2i(x_start, x_end) per row -> rows
+	var open := {}                                   # run key -> [first_row, last_row]
+	var rects: Array[Rect2i] = []
+	for y in TownData.ROWS:
+		var row_runs := []
+		var x := 0
+		while x < TownData.COLS:
+			var t := Vector2i(x, y)
+			if _blocked.has(t) and not building_tiles.has(t):
+				var x0 := x
+				while x < TownData.COLS and _blocked.has(Vector2i(x, y)) and not building_tiles.has(Vector2i(x, y)):
+					x += 1
+				row_runs.append(Vector2i(x0, x))
+			else:
+				x += 1
+		var next_open := {}
+		for run: Vector2i in row_runs:
+			next_open[run] = [open[run][0], y] if open.has(run) else [y, y]
+		for run: Vector2i in open:
+			if not next_open.has(run):
+				rects.append(Rect2i(run.x, open[run][0], run.y - run.x, open[run][1] - open[run][0] + 1))
+		open = next_open
+	for run: Vector2i in open:
+		rects.append(Rect2i(run.x, open[run][0], run.y - run.x, open[run][1] - open[run][0] + 1))
+	for r: Rect2i in rects:
+		_add_box(body, Rect2(Vector2(r.position * TILE), Vector2(r.size * TILE)))
+
+
+## Where a building really stops the player, in world pixels.
+func _building_block_rect(b: Dictionary) -> Rect2:
+	const DOOR_STRIP := 30.0                        # bottom of the wall you can stand on, in front of the door
+	if _art.has(b["id"]):
+		var sz: Vector2 = (_art[b["id"]] as Texture2D).get_size()
+		var door := TownData.door_world(b)
+		var pos := Vector2(door.x - sz.x / 2.0, door.y + TILE / 2.0 - sz.y)   # same as _draw_building_art
+		return Rect2(pos.x + 4.0, pos.y + 6.0, sz.x - 8.0, sz.y - 6.0 - DOOR_STRIP)
+	var r := TownData.footprint(b)
+	return Rect2(Vector2(r.position * TILE), Vector2(r.size * TILE))
+
+
+func _add_box(body: StaticBody2D, rect: Rect2) -> void:
+	var shape := CollisionShape2D.new()
+	var box := RectangleShape2D.new()
+	box.size = rect.size
+	shape.shape = box
+	shape.position = rect.get_center()
+	body.add_child(shape)
 
 
 func _spawn_player() -> void:
@@ -137,6 +194,10 @@ func _build_ui() -> void:
 	_panel = BuildingPanel.new()
 	layer.add_child(_panel)
 	_panel.closed.connect(_on_panel_closed)
+	_tree = TraitTree.new()
+	layer.add_child(_tree)
+	_tree.closed.connect(_on_panel_closed)
+	_tree.changed.connect(func() -> void: _hud.refresh())
 	var hint := Label.new()
 	hint.text = "WASD walk    E interact    M mute"
 	hint.add_theme_font_size_override("font_size", 15)
@@ -317,12 +378,12 @@ func _process(delta: float) -> void:
 	queue_redraw()
 	if _leaving or player == null:
 		return
-	if _panel.is_open():
+	if _any_open():
 		_prompt.text = ""                      # the [E] hint is pointless (and ugly) under an open panel
 		player.velocity = Vector2.ZERO
 		# walking away closes the panel (movement is frozen, so this only triggers on a teleport or push)
 		if not _open_building.is_empty() and player.global_position.distance_to(TownData.door_world(_open_building)) > TownData.ZONE_RADIUS * 1.8:
-			_panel.close()
+			_close_any()
 		return
 	var best := {}
 	var best_d := TownData.ZONE_RADIUS
@@ -344,12 +405,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _leaving or player == null:
 		return
 	if event.is_action_pressed("ui_cancel"):
-		if _panel.is_open():
-			_panel.close()
+		if _any_open():
+			_close_any()
 			get_viewport().set_input_as_handled()
 		return                                                      # Esc on the map does nothing (no pause menu)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
-		if _panel.is_open() or _near.is_empty():
+		if _any_open() or _near.is_empty():
 			return
 		_interact(_near)
 
@@ -378,6 +439,15 @@ func _interact(b: Dictionary) -> void:
 			_open_camp(b)
 		"trade":
 			_show_trade(b)
+
+
+func _any_open() -> bool:
+	return _panel.is_open() or _tree.is_open()
+
+
+func _close_any() -> void:
+	_panel.close()
+	_tree.close()
 
 
 func _on_panel_closed() -> void:
@@ -575,29 +645,9 @@ func _open_camp(b: Dictionary) -> void:
 
 
 func _show_camp(b: Dictionary) -> void:
-	var rows := []
-	for t: Dictionary in Traits.for_race(GameState.race):
-		var id := str(t["id"])
-		var lvl := GameState.trait_level(id)
-		var cost := Traits.next_cost(GameState.race, id, lvl)
-		var label := "%s   Lv %d/%d" % [t["name"], lvl, int(t["max"])]
-		if cost < 0:
-			rows.append({"text": label + "   MAX", "enabled": false, "note": str(t["desc"])})
-		else:
-			rows.append({"text": "%s   -   %dg" % [label, cost], "enabled": true,
-				"on_press": _buy_trait.bind(id), "note": str(t["desc"])})
-	_show(b, "%s sells your %s.   Gold: %d" % [b["npc"], str(Traits.racial(GameState.race)["name"]), GameState.gold], rows)
-
-
-func _buy_trait(id: String) -> void:
-	var err := GameState.buy_trait(id)
-	if err != "":
-		AudioManager.play("purchase_denied", -4.0)
-		_panel.say(err)
-		return
-	AudioManager.play("upgrade", -2.0)
-	_hud.refresh()
-	_show_camp(_open_building)
+	AudioManager.play("click")
+	_set_frozen(true)
+	_tree.open(str(b["npc"]))
 
 
 # ------------------------------------------------------------------ leaving / ending

@@ -115,7 +115,7 @@ func _process(delta: float) -> void:
 	_veil_alpha = move_toward(_veil_alpha, 0.35 if stealthed else 1.0, delta * 4.0)
 	if _player.visual != null and not _player.dead:
 		var m := _player.visual.modulate
-		if GameState.race == "barbarian" and _buff_left <= 0.0 and GameState.trait_level("tat_blood") + GameState.trait_level("tat_war") == 0:
+		if GameState.race == "barbarian" and _buff_left <= 0.0 and Traits.learned_nodes("barbarian", GameState.trait_levels) == 0:
 			m = Color(1, 1, 1, 1)
 		m.a = _veil_alpha      # modulate cascades to the sprite child, self_modulate does not
 		_player.visual.modulate = m
@@ -144,7 +144,7 @@ func _draw() -> void:
 ## tint on the whole body that pulses, a hot rim of embers around him, and (during Ancestral Surge) flames licking
 ## up from the shoulders. Level 0 = no glow. Each tattoo level adds a steadier smoulder; Surge blazes.
 func _draw_tattoos() -> void:
-	var lvl := GameState.trait_level("tat_blood") + GameState.trait_level("tat_war")
+	var lvl := Traits.learned_nodes("barbarian", GameState.trait_levels)      # 0-6 tree nodes
 	var surging := _buff_left > 0.0
 	var vis := _player.visual
 	if lvl == 0 and not surging:
@@ -179,7 +179,7 @@ func _draw_tattoos() -> void:
 ## Human: an aura that wraps the body. Colour shows mastery (blue -> gold -> violet). It is drawn as thin bright
 ## flame-like arcs plus a faint soft body, never a solid disc, and flares outward on an Aura Burst.
 func _draw_aura() -> void:
-	var lvl := GameState.trait_level("aura_blade") + GameState.trait_level("aura_will") + GameState.trait_level("aura_burst")
+	var lvl := Traits.learned_nodes("human", GameState.trait_levels) + GameState.trait_level("aura_burst")   # 0-9
 	var tier := clampi(lvl / 3, 0, 2)
 	var col: Color = AURA_LEVEL_COLORS[tier]
 	var pulse := 0.5 + 0.5 * sin(_t * 2.2)
@@ -203,7 +203,7 @@ func _draw_aura() -> void:
 func _draw_spirit() -> void:
 	var pulse := 0.5 + 0.5 * sin(_t * 1.8)
 	var col := Color(0.49, 1.0, 0.7)
-	var lvl := GameState.trait_level("spirit_arrow")
+	var lvl := ceili(Traits.learned_nodes("elf", GameState.trait_levels) / 2.0)   # 0-3
 	var centre := Vector2(0, -13)
 	if stealthed:
 		draw_arc(centre, 20.0 + 2.0 * pulse, 0.0, TAU, 32, Color(0.25, 0.35, 0.5, 0.7), 1.5)

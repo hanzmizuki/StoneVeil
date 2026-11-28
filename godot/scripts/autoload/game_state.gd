@@ -64,6 +64,9 @@ func buy_trait(id: String) -> String:
 	var cost := Traits.next_cost(race, id, trait_level(id))
 	if cost < 0:
 		return "Already at maximum."
+	var need := Traits.requirement(race, id)          # trait tree: learn the tier before it first
+	if not need.is_empty() and trait_level(need["id"]) <= 0:
+		return "Learn %s first." % need["name"]
 	if gold < cost:
 		return "Not enough gold (%d needed)." % cost
 	gold -= cost

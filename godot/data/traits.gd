@@ -35,57 +35,98 @@ const PASSIVE := {
 	"elf": {"noise": 0.6, "sight": 1.3},           # Silent Movement (enemies notice at 60% range), Spirit Sight (see 30% farther)
 }
 
+## Each race has a TRAIT TREE (bought at your own race's camp on the explore map):
+##   root      the racial Q skill, levels 1-3 (tier 0, needs nothing)
+##   branch 0 / branch 1   three nodes each, tier 1 -> 2 -> 3, one level each; a node needs the tier before
+##                         it in the SAME branch. Both branches can be learned; gold is the limit.
+## Node fields: id, name, max, cost (gold per level), branch (-1 = root, 0 = left, 1 = right), tier,
+## desc, per_level (stats) or active (the Q skill). The root keeps its old id so old saves keep their Q level.
+const TIER_COST := [0, 50, 110, 200]
+
+const BRANCHES := {
+	"barbarian": [
+		{"name": "Berserker", "blurb": "Hit harder, faster, louder."},
+		{"name": "Juggernaut", "blurb": "Take the beating and keep swinging."},
+	],
+	"elf": [
+		{"name": "Sharpshooter", "blurb": "Every arrow counts."},
+		{"name": "Windrunner", "blurb": "Never where they swing."},
+	],
+	"human": [
+		{"name": "Swordmaster", "blurb": "Discipline turned into a blade."},
+		{"name": "Bulwark", "blurb": "The shield that does not break."},
+	],
+}
+
 const TRAITS := {
 	"barbarian": [
 		{
-			"id": "tat_blood", "name": "Blood Tattoo", "max": 3, "cost": [40, 90, 160],
-			"desc": "Tattoo of the Bear. +25 max HP and 5% less damage taken per level.",
-			"per_level": {"max_hp": 25, "damage_taken": 0.05},
-		},
-		{
-			"id": "tat_war", "name": "War Tattoo", "max": 3, "cost": [40, 90, 160],
-			"desc": "Tattoo of the Wolf. +15% damage and 4% life steal per level.",
-			"per_level": {"damage": 0.15, "lifesteal": 0.04},
-		},
-		{
-			"id": "tat_surge", "name": "Ancestral Surge", "max": 3, "cost": [60, 120, 200],
+			"id": "tat_surge", "name": "Ancestral Surge", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
 			"desc": "[Q] The tattoos blaze: +50% damage, +20% speed, -30% damage taken for a few seconds.",
 			"active": {"label": "Surge", "base_cd": 24.0, "cd_per_level": -3.0, "base_dur": 3.5, "dur_per_level": 1.5},
 		},
-	],
-	"human": [
-		{
-			"id": "aura_blade", "name": "Aura Blade", "max": 3, "cost": [40, 90, 160],
-			"desc": "Each swing also throws a piercing aura slash worth 40% of your damage per level.",
-			"per_level": {"aura_wave": 0.4},
-		},
-		{
-			"id": "aura_will", "name": "Iron Will", "max": 3, "cost": [40, 90, 160],
-			"desc": "Fighting spirit. +15 max HP, 4% less damage taken and 0.5 HP/s regeneration per level.",
-			"per_level": {"max_hp": 15, "damage_taken": 0.04, "regen": 0.5},
-		},
-		{
-			"id": "aura_burst", "name": "Aura Burst", "max": 3, "cost": [60, 120, 200],
-			"desc": "[Q] Release your aura: a shockwave that damages and shoves back everything nearby.",
-			"active": {"label": "Burst", "base_cd": 14.0, "cd_per_level": -2.0, "radius": 90.0, "radius_per_level": 20.0, "dmg": 18.0, "dmg_per_level": 14.0},
-		},
+		{"id": "bb_cleave", "name": "Heavy Cleave", "max": 1, "branch": 0, "tier": 1,
+		 "desc": "The axe bites deeper. +20% damage.", "per_level": {"damage": 0.20}},
+		{"id": "bb_charge", "name": "Reckless Charge", "max": 1, "branch": 0, "tier": 2,
+		 "desc": "Charge in without fear. +10% speed and +10% damage, but 5% more damage taken.",
+		 "per_level": {"speed": 0.10, "damage": 0.10, "damage_taken": -0.05}},
+		{"id": "bb_slam", "name": "Earthshatter Slam", "max": 1, "branch": 0, "tier": 3,
+		 "desc": "Every swing cracks the ground: a shockwave worth 60% of your damage, and +10% damage.",
+		 "per_level": {"aura_wave": 0.6, "damage": 0.10}},
+		{"id": "bb_hide", "name": "Thick Hide", "max": 1, "branch": 1, "tier": 1,
+		 "desc": "Skin like boiled leather. +30 max HP and 4% less damage taken.",
+		 "per_level": {"max_hp": 30, "damage_taken": 0.04}},
+		{"id": "bb_parry", "name": "Iron Haft Parry", "max": 1, "branch": 1, "tier": 2,
+		 "desc": "Block with the axe handle. 8% chance to parry a hit completely, 5% less damage taken.",
+		 "per_level": {"evasion": 0.08, "damage_taken": 0.05}},
+		{"id": "bb_rage", "name": "Undying Rage", "max": 1, "branch": 1, "tier": 3,
+		 "desc": "Pain only feeds you. Heal 8% of the damage you deal and regenerate 1 HP per second.",
+		 "per_level": {"lifesteal": 0.08, "regen": 1.0}},
 	],
 	"elf": [
 		{
-			"id": "shadow_veil", "name": "Shadow Veil", "max": 3, "cost": [60, 120, 200],
+			"id": "shadow_veil", "name": "Shadow Veil", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
 			"desc": "[Q] Vanish. Enemies lose you, you move faster, and your next arrow strikes for double or more.",
 			"active": {"label": "Veil", "base_cd": 18.0, "cd_per_level": -2.0, "base_dur": 3.0, "dur_per_level": 1.0, "crit": 2.0, "crit_per_level": 0.5},
 		},
+		{"id": "el_sight", "name": "Keen Sight", "max": 1, "branch": 0, "tier": 1,
+		 "desc": "Aim for the gaps. +15% arrow damage.", "per_level": {"arrow_damage": 0.15}},
+		{"id": "el_gale", "name": "Piercing Gale", "max": 1, "branch": 0, "tier": 2,
+		 "desc": "Arrows ride the wind through one extra enemy, and +5% arrow damage.",
+		 "per_level": {"pierce": 1, "arrow_damage": 0.05}},
+		{"id": "el_starfall", "name": "Starfall Volley", "max": 1, "branch": 0, "tier": 3,
+		 "desc": "Loose faster and deadlier: 15% faster shooting, +15% arrow damage, and venom (3 damage/s).",
+		 "per_level": {"cooldown": 0.15, "arrow_damage": 0.15, "poison": 3.0}},
+		{"id": "el_feet", "name": "Fleet Footwork", "max": 1, "branch": 1, "tier": 1,
+		 "desc": "Light on your feet. +8% speed.", "per_level": {"speed": 0.08}},
+		{"id": "el_leap", "name": "Evasive Leap", "max": 1, "branch": 1, "tier": 2,
+		 "desc": "Twist away from blows. 12% chance to dodge a hit.", "per_level": {"evasion": 0.12}},
+		{"id": "el_phantom", "name": "Phantom Step", "max": 1, "branch": 1, "tier": 3,
+		 "desc": "Half here, half gone. +6% speed, 8% more dodge and 10% faster shooting.",
+		 "per_level": {"speed": 0.06, "evasion": 0.08, "cooldown": 0.10}},
+	],
+	"human": [
 		{
-			"id": "spirit_arrow", "name": "Venom Spirit Arrow", "max": 3, "cost": [40, 90, 160],
-			"desc": "Arrows carry Spirit Essence: +12% damage, natural venom (2.5 damage/s for 4 s) and piercing from level 2.",
-			"per_level": {"arrow_damage": 0.12, "poison": 2.5},
+			"id": "aura_burst", "name": "Aura Burst", "max": 3, "cost": [60, 120, 200], "branch": -1, "tier": 0,
+			"desc": "[Q] Release your aura: a shockwave that damages and shoves back everything nearby.",
+			"active": {"label": "Burst", "base_cd": 14.0, "cd_per_level": -2.0, "radius": 90.0, "radius_per_level": 20.0, "dmg": 18.0, "dmg_per_level": 14.0},
 		},
-		{
-			"id": "agility", "name": "Elven Agility", "max": 3, "cost": [40, 90, 160],
-			"desc": "+6% speed, 7% evasion and 7% faster shooting per level.",
-			"per_level": {"speed": 0.06, "evasion": 0.07, "cooldown": 0.07},
-		},
+		{"id": "hu_edge", "name": "Disciplined Edge", "max": 1, "branch": 0, "tier": 1,
+		 "desc": "Clean, practised cuts. +15% damage.", "per_level": {"damage": 0.15}},
+		{"id": "hu_lunge", "name": "Vanguard Lunge", "max": 1, "branch": 0, "tier": 2,
+		 "desc": "Close the distance. 12% faster attacks and +5% speed.", "per_level": {"cooldown": 0.12, "speed": 0.05}},
+		{"id": "hu_tempest", "name": "Blade Tempest", "max": 1, "branch": 0, "tier": 3,
+		 "desc": "Your aura follows the blade: every swing throws a piercing slash worth 60% of your damage.",
+		 "per_level": {"aura_wave": 0.6}},
+		{"id": "hu_shield", "name": "Reinforced Shield", "max": 1, "branch": 1, "tier": 1,
+		 "desc": "Iron-banded shield. +20 max HP and 5% less damage taken.",
+		 "per_level": {"max_hp": 20, "damage_taken": 0.05}},
+		{"id": "hu_riposte", "name": "Shield Riposte", "max": 1, "branch": 1, "tier": 2,
+		 "desc": "Block and strike back. 6% chance to block a hit, 7% less damage taken, +5% damage.",
+		 "per_level": {"evasion": 0.06, "damage_taken": 0.07, "damage": 0.05}},
+		{"id": "hu_aegis", "name": "Aegis Bastion", "max": 1, "branch": 1, "tier": 3,
+		 "desc": "A wall that walks. +15 max HP, 8% less damage taken and 1 HP per second regeneration.",
+		 "per_level": {"max_hp": 15, "damage_taken": 0.08, "regen": 1.0}},
 	],
 }
 
@@ -105,9 +146,46 @@ static func get_trait(race: String, id: String) -> Dictionary:
 	return {}
 
 
-## Gold needed for the NEXT level of a trait (-1 when maxed).
+## Gold needed for the NEXT level of a trait (-1 when maxed). Branch nodes cost TIER_COST[tier].
 static func next_cost(race: String, id: String, level: int) -> int:
 	var t := get_trait(race, id)
 	if t.is_empty() or level >= int(t["max"]):
 		return -1
-	return int(t["cost"][level])
+	if t.has("cost"):
+		return int(t["cost"][level])
+	return int(TIER_COST[int(t.get("tier", 1))])
+
+
+static func root(race: String) -> Dictionary:
+	for t: Dictionary in for_race(race):
+		if int(t.get("branch", -1)) == -1:
+			return t
+	return {}
+
+
+## The 3 nodes of one branch (0 = left, 1 = right), tier 1 first.
+static func branch(race: String, b: int) -> Array:
+	var out := for_race(race).filter(func(t: Dictionary) -> bool: return int(t.get("branch", -1)) == b)
+	out.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["tier"]) < int(y["tier"]))
+	return out
+
+
+## The node that must be learned first ({} = none: the root and tier-1 nodes).
+static func requirement(race: String, id: String) -> Dictionary:
+	var t := get_trait(race, id)
+	var tier := int(t.get("tier", 0))
+	if tier <= 1:
+		return {}
+	for n: Dictionary in branch(race, int(t["branch"])):
+		if int(n["tier"]) == tier - 1:
+			return n
+	return {}
+
+
+## How many branch nodes are learned (0-6), used for how strongly the racial glow shows.
+static func learned_nodes(race: String, levels: Dictionary) -> int:
+	var n := 0
+	for t: Dictionary in for_race(race):
+		if int(t.get("branch", -1)) >= 0 and int(levels.get(t["id"], 0)) > 0:
+			n += 1
+	return n
