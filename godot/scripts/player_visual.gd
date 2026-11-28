@@ -1,0 +1,344 @@
+class_name PlayerVisual
+extends Node2D
+## Everything the player looks like: shadow, animated sprite, slash effect, footsteps.
+## player.gd only adds this node, so combat work in player.gd never conflicts with art work here.
+##
+## Public API (combat code calls these; nothing else needed):
+##   play_attack(dir: Vector2)   swing animation + slash effect toward dir
+##   play_hurt()                 recoil + white flash
+##   play_death()                fall over, stays down (emits died when finished)
+##   revive()                    back to idle
+##   set_character("human"|"elf"|"barbarian")
+## Sheets live in assets/sprites/<character>_<anim>.png, one row of equal frames each
+## (frame size = sheet height x sheet width / frame count).
+##   human:     cut from the knight sheets by tools/slice_knight_sheets.py (side view, extra moves)
+##   barbarian: cut from his sprite sheet by tools/slice_char_sheets.py (heavy overhead axe smash)
+##   elf:       cut from her sprite sheet by tools/slice_char_sheets.py (bow shot)
+##
+## 4 directions: the strips above are the side view (drawn facing east, mirrored for west). A character
+## can also have <character>_<anim>_south.png (facing the camera) and <character>_<anim>_north.png (back),
+## same frame size as its side strips. When the player faces mostly up/down and that strip exists it is
+## used; otherwise the side view is shown, so a character without front/back art still works.
+
+signal attack_finished
+signal attack_hit   # the moment the weapon lands (later frame for the barbarian's slow smash)
+signal died
+
+const FEET_Y := 10.0            # feet sit at the collision radius
+const STEP_EVERY := 0.32        # seconds between footstep sounds
+const SLASH_DISTANCE := 20.0
+
+# animation name -> [frames in the sheet, fps, loops, optional per-frame durations (1.0 = one tick)]
+# Every character needs idle, walk, attack, hurt, death. The knight also has extra moves for later.
+const KNIGHT_ANIMS := {
+	"idle": [4, 5.0, true],
+	"walk": [8, 12.0, true],
+	"run": [7, 14.0, true],
+	"attack": [5, 16.0, false],
+	"attack2": [4, 14.0, false],
+	"attack3": [4, 14.0, false],
+	"run_attack": [6, 16.0, false],
+	"jump": [6, 12.0, false],
+	"protect": [1, 1.0, false],
+	"defend": [5, 10.0, true],
+	"hurt": [2, 10.0, false],
+	"death": [6, 9.0, false],
+}
+
+# The elf is an archer: ready, draw, aim, aim, release. A glowing charged shot and a knockdown for later.
+const ELF_ANIMS := {
+	"idle": [4, 5.0, true],
+	"walk": [10, 13.0, true],
+	"run": [10, 15.0, true],
+	"attack": [5, 12.0, false, [1.0, 1.2, 1.0, 1.2, 1.4]],
+	"attack_charged": [4, 10.0, false, [1.4, 1.4, 1.0, 1.4]],
+	"hurt": [2, 8.0, false],
+	"knockdown": [5, 9.0, false],
+	"death": [4, 6.0, false, [1.0, 1.0, 1.2, 1.5]],
+}
+
+# The barbarian is a tank: heavy overhead smash (held wind-up, fast drop), slower walk.
+const BARBARIAN_ANIMS := {
+	"idle": [4, 5.0, true],
+	"walk": [7, 10.0, true],
+	"run": [10, 14.0, true],
+	"attack": [6, 10.0, false, [1.2, 1.8, 0.8, 0.6, 1.0, 1.6]],   # up, hold, swing, drop, ground, hold
+	"attack_sweep": [4, 12.0, false],
+	"attack2": [5, 12.0, false],
+	"jump": [4, 10.0, false],
+	"protect": [1, 1.0, false],
+	"defend": [5, 10.0, false],
+	"hurt": [2, 8.0, false],
+	"death": [5, 7.0, false, [1.0, 1.0, 1.0, 1.0, 1.5]],
+}
+
+# character -> animations, sprite scale (sheet px -> world px). Under the 2x camera, 0.5 = one sprite pixel per
+# screen pixel (all three: high detail), 1.0 = 2x2 blocks like the tiles. Anything else looks smeared.
+# feet rows above the frame bottom,
+# attack frame where the hit lands (slash effect + attack_hit), slash effect size (0 = none:
+# the blue slash is the knight's; the barbarian's swing trail is drawn in his own frames)
+const LOOKS := {
+	"human": {"anims": KNIGHT_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 2, "slash": 1.0},  # ~48 px
+	"elf": {"anims": ELF_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0},     # ~46 px, arrow leaves on frame 4
+	"barbarian": {"anims": BARBARIAN_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0},   # ~56 px, bigger
+}
+const REQUIRED := ["idle", "walk", "attack", "hurt", "death"]
+const UPDOWN := ["south", "north"]
+
+static var character := "human"   # remembered across scenes
+
+var _sprite: AnimatedSprite2D
+var _slash: AnimatedSprite2D
+var _state := "idle"
+var _locked := false     # attack/hurt/death are playing, so don't switch to walk/idle
+var _dead := false
+var _step_timer := 0.0
+var _missing := false
+var _attack_dir := Vector2.RIGHT
+var _hit_done := true
+var _dir := "side"       # "side" (east/west, mirrored), "south" or "north"
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST  # keep the pixels crisp
+	_build()
+
+
+func set_character(c: String) -> void:
+	character = c
+	_dead = false
+	_locked = false
+	if _sprite != null:
+		_sprite.queue_free()
+		_sprite = null
+	if _slash != null:
+		_slash.queue_free()
+		_slash = null
+	_build()
+
+
+func _build() -> void:
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	var frame_h := 0.0
+	var look := _look()
+	var anims: Dictionary = look["anims"]
+	for anim in anims:
+		var path := "res://assets/sprites/%s_%s.png" % [character, anim]
+		var sheet: Texture2D = load(path) as Texture2D if ResourceLoader.exists(path) else null
+		if sheet == null:
+			if anim in REQUIRED:
+				push_warning("PlayerVisual: missing %s (open the project in the editor once so it imports)" % path)
+			continue
+		var info: Array = anims[anim]
+		var fw := float(sheet.get_width()) / int(info[0])
+		frame_h = float(sheet.get_height())
+		var durations: Array = info[3] if info.size() > 3 else []
+		_add_strip(frames, anim, sheet, int(info[0]), info, durations)
+		# optional front/back strips: same frame width as the side strip, any number of frames
+		for d in UPDOWN:
+			var dpath := "res://assets/sprites/%s_%s_%s.png" % [character, anim, d]
+			if not ResourceLoader.exists(dpath):
+				continue
+			var dsheet := load(dpath) as Texture2D
+			var n := maxi(1, roundi(dsheet.get_width() / fw))
+			_add_strip(frames, "%s_%s" % [anim, d], dsheet, n, info, durations if n == int(info[0]) else [])
+	_dir = "side"
+	_missing = not frames.has_animation("idle")
+	queue_redraw()
+	if _missing:
+		return
+	_sprite = AnimatedSprite2D.new()
+	_sprite.sprite_frames = frames
+	var sc: float = look["scale"]
+	_sprite.scale = Vector2(sc, sc)
+	# frame centre -> put the feet row on FEET_Y
+	_sprite.position = Vector2(0.0, FEET_Y - (frame_h / 2.0 - float(look["feet"])) * sc)
+	_sprite.animation_finished.connect(_on_anim_finished)
+	_sprite.frame_changed.connect(_on_frame_changed)
+	add_child(_sprite)
+	_sprite.play("idle")
+	_state = "idle"
+	_build_slash()
+
+
+func _add_strip(frames: SpriteFrames, name: String, sheet: Texture2D, count: int, info: Array, durations: Array) -> void:
+	frames.add_animation(name)
+	frames.set_animation_speed(name, info[1])
+	frames.set_animation_loop(name, info[2])
+	var fw := float(sheet.get_width()) / count
+	var fh := float(sheet.get_height())
+	for i in count:
+		var tex := AtlasTexture.new()
+		tex.atlas = sheet
+		tex.region = Rect2(i * fw, 0, fw, fh)
+		frames.add_frame(name, tex, float(durations[i]) if i < durations.size() else 1.0)
+
+
+## Which way the character looks: "south"/"north" when the aim is mostly down/up, else "side".
+## Sticks to the current choice near the diagonals so it doesn't flicker at 45 degrees.
+func _face(v: Vector2) -> void:
+	if v.length() < 0.1:
+		return
+	var vertical_now := _dir != "side"
+	var go_vertical := absf(v.y) > absf(v.x) * (0.8 if vertical_now else 1.25)
+	if go_vertical:
+		_dir = "south" if v.y > 0.0 else "north"
+	else:
+		_dir = "side"
+		_sprite.flip_h = v.x < 0.0
+
+
+## Animation to play for an action in the current direction (side view when there's no front/back strip).
+func _anim_name(base: String) -> String:
+	if _dir != "side":
+		var name := "%s_%s" % [base, _dir]
+		if _sprite.sprite_frames.has_animation(name):
+			return name
+	return base
+
+
+func _uses_side() -> bool:
+	return not _sprite.animation.ends_with("_south") and not _sprite.animation.ends_with("_north")
+
+
+func _build_slash() -> void:
+	if float(_look()["slash"]) <= 0.0:
+		return
+	var path := "res://assets/sprites/slash.png"
+	if not ResourceLoader.exists(path):
+		return
+	var sheet := load(path) as Texture2D
+	var frames := SpriteFrames.new()
+	frames.remove_animation("default")
+	frames.add_animation("slash")
+	frames.set_animation_speed("slash", 24.0)
+	frames.set_animation_loop("slash", false)
+	for i in 4:
+		var tex := AtlasTexture.new()
+		tex.atlas = sheet
+		tex.region = Rect2(i * 64, 0, 64, 64)
+		frames.add_frame("slash", tex)
+	_slash = AnimatedSprite2D.new()
+	_slash.sprite_frames = frames
+	_slash.visible = false
+	_slash.z_index = 1
+	var s: float = _look()["slash"]
+	_slash.scale = Vector2(s, s)
+	_slash.animation_finished.connect(func() -> void: _slash.visible = false)
+	add_child(_slash)
+
+
+func play_attack(dir: Vector2) -> void:
+	if _sprite == null or _dead:
+		return
+	_locked = true
+	_state = "attack"
+	_face(dir)
+	_sprite.play(_anim_name("attack"))
+	if _uses_side() and absf(dir.x) > 0.25:
+		_sprite.flip_h = dir.x < 0.0
+	_attack_dir = dir
+	_hit_done = false
+	if int(_look()["hit_frame"]) <= 0:
+		_land_hit()
+
+
+func _look() -> Dictionary:
+	return LOOKS.get(character, LOOKS["human"])
+
+
+func _on_frame_changed() -> void:
+	var hit := mini(int(_look()["hit_frame"]), _sprite.sprite_frames.get_frame_count(_sprite.animation) - 1)
+	if _state == "attack" and not _hit_done and _sprite.frame >= hit:
+		_land_hit()
+
+
+func _land_hit() -> void:
+	_hit_done = true
+	if _slash != null:
+		var reach := SLASH_DISTANCE * float(_look()["slash"])
+		_slash.position = _attack_dir.normalized() * reach
+		_slash.rotation = _attack_dir.angle()
+		_slash.visible = true
+		_slash.play("slash")
+	AudioManager.play("cleave")
+	attack_hit.emit()
+
+
+func play_hurt() -> void:
+	if _sprite == null or _dead:
+		return
+	_locked = true
+	_state = "hurt"
+	_sprite.play(_anim_name("hurt"))
+	AudioManager.play("hurt")
+
+
+func play_death() -> void:
+	if _sprite == null or _dead:
+		return
+	_dead = true
+	_locked = true
+	_state = "death"
+	_sprite.play(_anim_name("death"))
+	AudioManager.play("death")
+
+
+func revive() -> void:
+	_dead = false
+	_locked = false
+	if _sprite != null:
+		_sprite.play(_anim_name("idle"))
+		_state = "idle"
+
+
+func _on_anim_finished() -> void:
+	match _state:
+		"attack":
+			_locked = false
+			attack_finished.emit()
+		"hurt":
+			_locked = false
+		"death":
+			died.emit()  # stay on the last frame (lying down)
+
+
+func _process(delta: float) -> void:
+	var p := get_parent() as Player
+	if p == null or _sprite == null or _locked:
+		return
+	# look toward the aim: front/back strip when facing up/down (if the character has one), else side, mirrored
+	_face(p.facing)
+	var moving := p.velocity.length() > 10.0
+	var want := "walk" if moving else "idle"
+	var name := _anim_name(want)
+	if want != _state:
+		_state = want
+		_sprite.play(name)
+	elif _sprite.animation != name:
+		# same action, new direction: keep the place in the cycle when the frame counts match
+		var f := _sprite.frame
+		var progress := _sprite.frame_progress
+		var same := _sprite.sprite_frames.get_frame_count(name) == _sprite.sprite_frames.get_frame_count(_sprite.animation)
+		_sprite.play(name)
+		if same:
+			_sprite.set_frame_and_progress(f, progress)
+	if not _uses_side():
+		_sprite.flip_h = false
+	if moving:
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = STEP_EVERY
+			AudioManager.play("step", -8.0)
+	else:
+		_step_timer = 0.0
+
+
+func _draw() -> void:
+	# soft ground shadow (an ellipse made by squashing a circle)
+	draw_set_transform(Vector2(0.0, FEET_Y), 0.0, Vector2(1.0, 0.4))
+	draw_circle(Vector2.ZERO, 14.0, Color(0, 0, 0, 0.38))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if _missing:
+		draw_circle(Vector2.ZERO, 10.0, Color("e8c07a"))  # fallback so the player is never invisible

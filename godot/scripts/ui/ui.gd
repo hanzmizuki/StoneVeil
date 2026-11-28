@@ -40,6 +40,7 @@ static func button(parent: Control, text: String, y: float, on_press: Callable, 
 		sb.content_margin_top = 8
 		sb.content_margin_bottom = 8
 		b.add_theme_stylebox_override(state, sb)
+	b.pressed.connect(func() -> void: AudioManager.play("click"))
 	b.pressed.connect(on_press)
 	parent.add_child(b)
 	return b
