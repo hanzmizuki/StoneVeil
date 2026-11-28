@@ -115,6 +115,11 @@ def crisp(anims, colors):
             k = extra.count(i)
             v = Image.fromarray(vivid[fam == i][None], "RGB").quantize(k, method=Image.Quantize.MEDIANCUT)
             cols = np.vstack([cols, np.array(v.getpalette()[:3 * k]).reshape(-1, 3)])
+    # and 2 slots for bright near-white (swing trails, metal shine), also too rare for median cut
+    light = allpx[(lo > 150) & (hi - lo < 40)]
+    if len(light) >= 40:
+        v = Image.fromarray(light[None], "RGB").quantize(2, method=Image.Quantize.MEDIANCUT)
+        cols = np.vstack([cols, np.array(v.getpalette()[:6]).reshape(-1, 3)])
     pal = Image.new("P", (1, 1))
     pal.putpalette([int(c) for c in cols.flatten()] + [0] * (768 - cols.size))
     out = {}

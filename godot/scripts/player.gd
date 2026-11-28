@@ -9,24 +9,83 @@ var speed_mult := 1.0
 var facing := Vector2.DOWN
 var visual: PlayerVisual  # animations: visual.play_attack(dir), play_hurt(), play_death()
 var combat: PlayerCombat  # LMB slash, RMB roar (scripts/combat/player_combat.gd)
+var racial: PlayerRacial  # Q skill, buffs, tattoo/aura/spirit visuals (scripts/racial/player_racial.gd)
+var dead := false
+var _invuln := 0.0
+
+signal damaged(amount: int)
+signal died
 
 
 func _ready() -> void:
+	speed_mult = float(Races.get_race(GameState.race)["speed"])  # race decides how fast you are
+	PlayerVisual.character = GameState.race                       # ...and what you look like
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
 	circle.radius = RADIUS
 	shape.shape = circle
 	add_child(shape)
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
+	add_to_group("player")
+	racial = PlayerRacial.new()  # drawn under the sprite, so it is added first
+	add_child(racial)
 	visual = PlayerVisual.new()  # sprite, shadow, animations, footsteps
 	add_child(visual)
-	combat = PlayerCombat.new()  # needs visual, so it is added after it
+	combat = PlayerCombat.new()  # needs visual and racial, so it is added last
 	add_child(combat)
 
 
-func _physics_process(_delta: float) -> void:
+## Death: plays the death animation and emits `died` when it finishes. Used by lethal hits and by the
+## cave collapse (which ignores armour, guard and dodge). Safe to call twice.
+func die_now() -> void:
+	if dead:
+		return
+	dead = true
+	GameState.hp = 0
+	velocity = Vector2.ZERO
+	racial.stealthed = false
+	visual.modulate = Color.WHITE
+	visual.play_death()
+	visual.died.connect(func() -> void: died.emit(), CONNECT_ONE_SHOT)
+
+
+## Called by arrows when they leave the bow: shooting ends Shadow Veil.
+func on_shot() -> void:
+	racial.drop_stealth()
+
+
+## Enemies call this. Honours the Roar guard, a short invulnerability after a hit, and death.
+func take_damage(amount: float, from := Vector2.ZERO) -> void:
+	if dead or _invuln > 0.0:
+		return
+	if racial.dodge():                      # Elven Agility: slip the blow completely
+		_invuln = 0.3
+		var tw0 := create_tween()
+		tw0.tween_property(visual, "modulate:a", 0.3, 0.06)
+		tw0.tween_property(visual, "modulate:a", 1.0, 0.15)
+		AudioManager.play("lunge", -10.0)
+		return
+	var dmg := maxi(1, roundi(amount * combat.damage_multiplier()))
+	GameState.hp = maxi(0, GameState.hp - dmg)
+	_invuln = 0.5
+	damaged.emit(dmg)
+	if GameState.hp <= 0:
+		die_now()
+		return
+	visual.play_hurt()
+	if from != Vector2.ZERO:
+		velocity = (global_position - from).normalized() * 220.0
+	var tw := create_tween()
+	tw.tween_property(visual, "modulate", Color(1.0, 0.5, 0.5), 0.05)
+	tw.tween_property(visual, "modulate", Color.WHITE, 0.25)
+
+
+func _physics_process(delta: float) -> void:
+	_invuln = maxf(0.0, _invuln - delta)
+	if dead:
+		return
 	var dir := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	velocity = dir * BASE_SPEED * speed_mult
+	velocity = dir * BASE_SPEED * speed_mult * (1.0 + racial.speed_bonus())
 	move_and_slide()
 	var to_mouse := get_global_mouse_position() - global_position
 	if to_mouse.length() > 1.0:

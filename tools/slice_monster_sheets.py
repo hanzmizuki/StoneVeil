@@ -1,6 +1,6 @@
 """Cuts the monster sprite sheets (art_source/monster_sheets/<monster>_<a|b>.png) into animation strips.
 
-Run:  python tools/slice_monster_sheets.py [goblin|orc|werewolf] [preview_dir]     (no name = all)
+Run:  python tools/slice_monster_sheets.py [orc|werewolf] [preview_dir]     (no name = all)
 Writes godot/assets/sprites/<monster>_<anim>.png   one strip per animation, every frame the same size,
                                                     feet on the bottom row, facing right.
 
@@ -30,12 +30,8 @@ SCALE = 0.75             # same as the knight
 MIN_BLOB = 40
 COLORS = 40
 
-# monster -> sheet -> rows top to bottom: (name, frames)
+# monster -> sheet -> rows top to bottom: (name, frames). The goblin has its own sheet now: slice_char_sheets.py
 MONSTERS = {
-    "goblin": {
-        "a": [("idle", 6), ("idle2", 5), ("walk", 8), ("run", 7), ("attack", 6)],
-        "b": [("attack2", 6), ("attack3", 6), ("jump", 8), ("hurt", 3), ("death", 4)],
-    },
     "orc": {
         "a": [("idle", 7), ("walk", 8), ("run", 8), ("run_attack", 5), ("attack", 5)],
         "b": [("attack2", 4), ("attack3", 4), ("jump", 8), ("hurt", 3), ("death", 5)],

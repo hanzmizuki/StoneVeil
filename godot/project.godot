@@ -22,6 +22,7 @@ config/features=PackedStringArray("4.7")
 
 GameState="*res://scripts/autoload/game_state.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"
+LootManager="*res://scripts/loot/loot_manager.gd"
 
 [display]
 

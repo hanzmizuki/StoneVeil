@@ -10,6 +10,13 @@ var max_hp := 100
 var torch_radius := 150
 var equipped_essences: Array = [null, null, null]
 var floors_cleared := 0
+var race := "human"         # chosen on the race-select screen, see data/races.gd
+var trait_levels := {}      # trait id -> level (0-3), bought in the Hub, see data/traits.gd
+var base_max_hp := 100      # race HP before trait bonuses; max_hp = base_max_hp + trait max_hp
+var run_gold := 0           # gold picked up on the current expedition (lost if the player dies)
+var last_run := {}          # result of the last expedition for the result screen (not saved)
+var bag := {}               # items picked up on the current expedition, id -> count (lost if the player dies)
+var stash := {}             # items kept from escaped expeditions, id -> count (saved), see data/items.gd
 var muted := false
 var game_over_reason := ""  # not saved; passed to the GameOver scene
 
@@ -26,14 +33,50 @@ func reset() -> void:
 	torch_radius = 150
 	equipped_essences = [null, null, null]
 	floors_cleared = 0
+	race = "human"
+	trait_levels = {}
+	base_max_hp = 100
+	run_gold = 0
+	bag = {}
+	stash = {}
 	save()
+
+
+## Start a fresh game as this race: its HP becomes the starting and maximum HP.
+func start_as(race_id: String) -> void:
+	reset()
+	race = race_id
+	PlayerVisual.character = race_id
+	base_max_hp = int(Races.get_race(race_id)["hp"])
+	max_hp = base_max_hp
+	hp = max_hp
+	save()
+
+
+func trait_level(id: String) -> int:
+	return int(trait_levels.get(id, 0))
+
+
+## Buy the next level of a trait. Returns "" on success, otherwise the reason it failed.
+func buy_trait(id: String) -> String:
+	var cost := Traits.next_cost(race, id, trait_level(id))
+	if cost < 0:
+		return "Already at maximum."
+	if gold < cost:
+		return "Not enough gold (%d needed)." % cost
+	gold -= cost
+	trait_levels[id] = trait_level(id) + 1
+	RacialSystem.apply_to_state()      # recalculates max HP (and keeps the HP gained)
+	save()
+	return ""
 
 
 func save() -> void:
 	var data := {
 		"month": month, "gold": gold, "hp": hp, "max_hp": max_hp,
 		"torch_radius": torch_radius, "equipped_essences": equipped_essences,
-		"floors_cleared": floors_cleared,
+		"floors_cleared": floors_cleared, "race": race,
+		"trait_levels": trait_levels, "base_max_hp": base_max_hp, "stash": stash,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
@@ -62,4 +105,14 @@ func load_save() -> bool:
 	torch_radius = int(d.get("torch_radius", torch_radius))
 	equipped_essences = d.get("equipped_essences", equipped_essences)
 	floors_cleared = int(d.get("floors_cleared", floors_cleared))
+	race = str(d.get("race", race))   # old saves without a race stay human
+	var tl: Variant = d.get("trait_levels", {})
+	trait_levels = tl if typeof(tl) == TYPE_DICTIONARY else {}
+	base_max_hp = int(d.get("base_max_hp", int(Races.get_race(race)["hp"])))
+	var st: Variant = d.get("stash", {})
+	stash = {}
+	if typeof(st) == TYPE_DICTIONARY:
+		for k in st:
+			stash[str(k)] = int(st[k])   # JSON numbers come back as floats
+	PlayerVisual.character = race
 	return true

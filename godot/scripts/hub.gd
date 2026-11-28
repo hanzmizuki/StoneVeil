@@ -15,17 +15,18 @@ func _ready() -> void:
 	UI.label(self, "RAPHDONIA", 40, 56, Color("9fd8ff"))
 	_info = UI.label(self, "", 160, 28, Color.WHITE)
 	_msg = UI.label(self, "", 590, 22, Color("ffe28a"))
-	UI.button(self, "Pay Tax", 300, _pay_tax)
-	UI.button(self, "Heal (+%d HP, %dg)" % [HEAL_AMOUNT, HEAL_COST], 365, _heal)
-	UI.button(self, "Upgrade Torch (%dg)" % TORCH_COST, 430, _upgrade_torch)
+	UI.button(self, "Pay Tax", 255, _pay_tax)
+	UI.button(self, "Heal (+%d HP, %dg)" % [HEAL_AMOUNT, HEAL_COST], 315, _heal)
+	UI.button(self, "Upgrade Torch (%dg)" % TORCH_COST, 375, _upgrade_torch)
+	UI.button(self, "%s Traits" % str(Traits.racial(GameState.race)["name"]), 435, _open_traits)
 	UI.button(self, "Enter Labyrinth", 515, _enter_labyrinth)
 	_refresh()
 
 
 func _refresh() -> void:
-	_info.text = "Month %d   HP %d/%d   Gold %d\nTax due: %d   Torch radius: %d" % [
-		GameState.month, GameState.hp, GameState.max_hp, GameState.gold,
-		GameState.tax(), GameState.torch_radius]
+	_info.text = "%s   Month %d   HP %d/%d   Gold %d\nTax due: %d   Torch radius: %d" % [
+		str(Races.get_race(GameState.race)["name"]), GameState.month, GameState.hp, GameState.max_hp,
+		GameState.gold, GameState.tax(), GameState.torch_radius]
 	GameState.save()
 
 
@@ -33,8 +34,16 @@ func _say(s: String) -> void:
 	_msg.text = s
 
 
+func _open_traits() -> void:
+	get_tree().change_scene_to_file("res://scenes/traits_screen.tscn")
+
+
 func _enter_labyrinth() -> void:
-	get_tree().change_scene_to_file("res://scenes/test_room.tscn")
+	if GameState.hp <= 0:
+		_say("You are too hurt to go in. Heal first.")
+		return
+	PlayerVisual.character = GameState.race
+	get_tree().change_scene_to_file("res://scenes/floor.tscn")
 
 
 func _pay_tax() -> void:

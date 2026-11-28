@@ -14,7 +14,7 @@ Tier: **Must** = CP1-CP9 plus saving and basic audio. **Should** = CP10-CP12. CP
 | `enemies` | 5 | P2 | Gameplay | Must | combat-core | `scripts/enemies/*.gd`, `data/enemies.gd` |
 | `fog-torch-timer` | 6 | P1 | Gameplay | Must | maze-floor1 | `scripts/fog/fog.gd`, `scripts/expedition_timer.gd` |
 | `loot-essences` | 7 | P3 | Economy | Must | combat-core, enemies | `data/essences.gd`, `scripts/essence/*.gd`, `scripts/loot/*.gd` |
-| `hub` | 8 | P3 | UI | Must | maze-floor1, loot-essences | `scripts/hub.gd`, `scripts/ui/*` |
+| `hub` | 8 | P3 | UI | Must | maze-floor1, loot-essences | `scripts/hub.gd`, `scripts/ui/*` (GDD: docs/design/hub.md) |
 | `boss-floor1` | 9 | P2 | Gameplay | Must | enemies, loot-essences | `scripts/boss/crystal_golem.gd`, `data/bosses.gd` |
 | `floor2-final-boss` | 10 | P2 | Gameplay | Should | boss-floor1 | `data/floors.gd`, `scripts/boss/hollow_king.gd` |
 | `audio` | 11 | P3 | Audio | Should (basics are Must) | none (called by all) | `scripts/autoload/audio_manager.gd` |

@@ -7,6 +7,8 @@ extends RefCounted
 ## Zone:    "maze" = the normal labyrinth floors, "rift" = rift areas (werewolf only spawns there).
 ## role:    which CP5 enemy type it plays (swarmer = fast and weak, brute = slow, long telegraph).
 ## Stats are starting values for Track B (CP5 enemies) to tune; balancing only changes this file.
+## drops: items rolled on death (data/items.gd), each on its own chance; essence_chance adds an essence_orb.
+## Gold is separate: Enemy adds it straight to GameState.run_gold.
 
 const MONSTERS := {
 	"goblin": {
@@ -20,6 +22,7 @@ const MONSTERS := {
 		"speed": 150.0,
 		"gold": [1, 3],        # magic stones dropped, min..max
 		"essence_chance": 0.03,
+		"drops": [{"id": "goblin_ear", "chance": 0.45, "count": [1, 1]}, {"id": "healing_herb", "chance": 0.12, "count": [1, 1]}],
 	},
 	"orc": {
 		"name": "Orc",
@@ -32,6 +35,7 @@ const MONSTERS := {
 		"speed": 80.0,
 		"gold": [6, 12],
 		"essence_chance": 0.25,
+		"drops": [{"id": "orc_tusk", "chance": 0.8, "count": [1, 2]}, {"id": "healing_herb", "chance": 0.3, "count": [1, 1]}],
 	},
 	"werewolf": {
 		"name": "Werewolf",
@@ -44,6 +48,7 @@ const MONSTERS := {
 		"speed": 170.0,
 		"gold": [3, 6],
 		"essence_chance": 0.08,
+		"drops": [{"id": "wolf_pelt", "chance": 0.6, "count": [1, 1]}, {"id": "healing_herb", "chance": 0.15, "count": [1, 1]}],
 	},
 }
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dppe06thc3rpf"
-path="res://.godot/imported/goblin_attack2.png-6941d21d33274ab8d3a2e4930e03bbed.ctex"
+uid="uid://bn6oovmepau0d"
+path="res://.godot/imported/goblin_telegraph.png-f04dd215f868e7c72304853180783ed4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/goblin_attack2.png"
-dest_files=["res://.godot/imported/goblin_attack2.png-6941d21d33274ab8d3a2e4930e03bbed.ctex"]
+source_file="res://assets/sprites/goblin_telegraph.png"
+dest_files=["res://.godot/imported/goblin_telegraph.png-f04dd215f868e7c72304853180783ed4.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://eu22pfm6kgv"
-path="res://.godot/imported/goblin_run.png-8be4c90edb401db441977815ddc8914b.ctex"
+uid="uid://d2x4l7777g8ya"
+path="res://.godot/imported/raphdonia_concept.png-d3fcd7b3fc36dc44695472c5d62cf957.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/goblin_run.png"
-dest_files=["res://.godot/imported/goblin_run.png-8be4c90edb401db441977815ddc8914b.ctex"]
+source_file="res://assets/design/raphdonia_concept.png"
+dest_files=["res://.godot/imported/raphdonia_concept.png-d3fcd7b3fc36dc44695472c5d62cf957.ctex"]
 
 [params]
 

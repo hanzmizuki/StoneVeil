@@ -93,8 +93,11 @@ Fog shader exists in the test room and needs to move into a reusable module.
 - [ ] Enter Labyrinth goes to the real Floor 1 (replaces the test room)
 - [ ] Gold and Essences kept after returning
 - [ ] Tax = 50 × 2^(month−1); unpaid → Game Over + full reset; paid → next month
+- [ ] Month = 3 expeditions: Cave Mouth locks after the 3rd until tax is paid; arriving unable to pay → Game Over
+- [ ] Explore map: Raphdonia in the centre, Cave Mouth north, 3 race camps (design: `docs/design/hub.md`)
+- [ ] Own race's camp sells Vitality / Might / Swiftness ranks for gold + materials from stash
 - [ ] Save/Continue works across restarts
-**Files:** `scripts/hub.gd`, `scripts/ui/*`
+**Files:** `scenes/hub.tscn` (explore map), `scripts/hub.gd`, `scripts/ui/*`, `data/hub.gd`, `data/camps.gd`
 **Depends on:** CP3, CP7. **Done when:** a full run loops: Hub → Floor 1 → Hub → pay tax → month 2.
 
 ## CP9: Floor 1 boss ⬜

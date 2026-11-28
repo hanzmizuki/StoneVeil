@@ -32,10 +32,14 @@ func _ready() -> void:
 	var s := fixed_seed if fixed_seed != 0 else int(Time.get_ticks_usec() & 0x7fffffff)
 	maze.generate(s)
 	print("Floor 1 seed: ", s)
+	GameState.run_gold = 0
 	_build_collision()
 	_spawn_player()
 	_build_fog()
 	_build_timer_and_hud()
+	_pick_portal_spots(s)
+	_spawn_portal()
+	_spawn_monsters(s)
 	queue_redraw()
 
 
@@ -57,9 +61,6 @@ func _draw() -> void:
 	for t: Vector2i in maze.wall_tiles:
 		draw_texture_rect_region(SHEET, Rect2(t * TILE, Vector2(TILE, TILE)), WALL_SRC)
 	_draw_wall_edges()
-	# Placeholder Exit Portal marker (the real portal appears after the boss, CP9).
-	draw_circle(portal_position(), 14.0, Color("7a4dff"))
-	draw_circle(portal_position(), 6.0, Color("d6c4ff"))
 
 
 ## Wall edge auto-tiling: every wall side that touches floor gets a dark outline plus a lighter rim
@@ -161,7 +162,6 @@ func _build_fog() -> void:
 	fog = Fog.new()
 	add_child(fog)
 	fog.setup(player)
-	fog.add_glow(portal_position(), 90.0)
 	_place_crystals()
 
 
@@ -181,14 +181,16 @@ func _place_crystals() -> void:
 		sprite.scale = Vector2(CRYSTAL_SCALE, CRYSTAL_SCALE)
 		add_child(sprite)
 		fog.add_glow(pos, CRYSTAL_GLOW_RADIUS)
+		_crystals.append(sprite)
 
 
 func _build_timer_and_hud() -> void:
 	timer = ExpeditionTimer.new()
 	add_child(timer)
+	timer.warning_started.connect(_on_warning_started)
 	timer.collapse_started.connect(_on_collapse_started)
-	timer.collapse_hit.connect(func(_dmg: int) -> void: AudioManager.play("collapse_tick"))
-	timer.player_died.connect(_on_player_died)
+	timer.doom.connect(_on_doom)
+	player.died.connect(_on_player_died)     # the death animation finished (monster kill or the collapse)
 	AudioManager.start_ambient()
 	var layer := CanvasLayer.new()
 	layer.layer = 20
@@ -198,6 +200,9 @@ func _build_timer_and_hud() -> void:
 	_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tint.color = Color(0.8, 0.05, 0.1, 0.0)
 	layer.add_child(_tint)
+	var pointer := ExitPointer.new()           # arrow to the nearest open exit that is off screen
+	pointer.floor_ref = self
+	layer.add_child(pointer)
 	_clock = Label.new()
 	_clock.position = Vector2(16, 8)
 	_clock.add_theme_font_size_override("font_size", 24)
@@ -206,26 +211,204 @@ func _build_timer_and_hud() -> void:
 	timer.start()
 
 
+## ---- Exit portal (opens late in the run, closes when the cave collapses) ----
+var _ended := false
+var _crystals: Array[Sprite2D] = []
+
+## Crystals are loot: walk into one to mine it. Dead ends are the gamble against the clock.
+const CRYSTAL_GOLD := 10
+const CRYSTAL_PICKUP_RADIUS := 22.0
+
+
+func _collect_crystals() -> void:
+	for c in _crystals.duplicate():
+		if player.global_position.distance_to(c.position) <= CRYSTAL_PICKUP_RADIUS:
+			_crystals.erase(c)
+			GameState.run_gold += CRYSTAL_GOLD
+			AudioManager.play("stone_pickup")
+			var tw := create_tween()
+			tw.tween_property(c, "modulate:a", 0.0, 0.25)
+			tw.tween_callback(c.queue_free)
+
+
+var portals: Array[ExitPortal] = []
+var portal_positions: Array[Vector2] = []      # world positions, decided in _pick_portal_spots()
+
+const PORTAL_MIN_FROM_ENTRANCE := 14 * TILE    # exits are never right next to where you start
+const PORTAL_MIN_APART := 12 * TILE            # ...nor next to each other, so more exits = more places to run to
+
+
+## Each run rolls 1-4 exits (weights in ExitPortal.COUNT_WEIGHTS) and puts them on random floor tiles that
+## are far from the entrance and far from each other. Same seed = same exits. If the maze is too tight to
+## fit them all at the full spacing, the spacing relaxes step by step, so there is always at least one exit.
+func _pick_portal_spots(seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 7919                # its own stream, so changing exits never changes monster spawns
+	var want := ExitPortal.roll_count(rng)
+	var entrance := entrance_position()
+	var tiles: Array[Vector2] = []
+	for t: Vector2i in maze.floor_tiles:
+		tiles.append(tile_to_world(t))
+	portal_positions.clear()
+	var apart := float(PORTAL_MIN_APART)
+	while portal_positions.size() < want and apart >= float(2 * TILE):
+		var pool: Array[Vector2] = []
+		for p in tiles:
+			if p.distance_to(entrance) < PORTAL_MIN_FROM_ENTRANCE:
+				continue
+			var ok := true
+			for q in portal_positions:
+				if p.distance_to(q) < apart:
+					ok = false
+					break
+			if ok:
+				pool.append(p)
+		if pool.is_empty():
+			apart *= 0.75                        # too tight: relax the spacing and try again
+			continue
+		portal_positions.append(pool[rng.randi_range(0, pool.size() - 1)])
+	if portal_positions.is_empty():             # last resort (cannot normally happen): the old centre portal
+		portal_positions.append(portal_position())
+
+
+func _spawn_portal() -> void:
+	for pos in portal_positions:
+		var p := ExitPortal.new()
+		p.position = pos
+		add_child(p)
+		p.entered.connect(func() -> void: _end_run(true))
+		portals.append(p)
+		fog.add_glow(pos, 80.0)                  # an exit glows through the fog (the shared glow budget is 16)
+	print("Floor 1 exits: ", portals.size())
+
+
+## ---- Monsters: goblins everywhere, orcs rarely (data/monsters.gd weights), werewolves only in rifts ----
+const MONSTER_COUNT := 12           # tuning knob: about 12 for a medium first run
+const SAFE_RADIUS_TILES := 8        # nothing spawns this close to the entrance
+const ORC_CAP := 2
+
+
+func _spawn_monsters(seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 1       # same seed = same spawns
+	var spots: Array[Vector2] = []
+	var entrance := entrance_position()
+	for t: Vector2i in maze.floor_tiles:
+		var p := tile_to_world(t)
+		if p.distance_to(entrance) <= SAFE_RADIUS_TILES * TILE:
+			continue
+		var near_exit := false
+		for q in portal_positions:                  # keep monsters off the exits so they are not camped
+			if p.distance_to(q) <= 3 * TILE:
+				near_exit = true
+		if not near_exit:
+			spots.append(p)
+	var orcs := 0
+	for i in MONSTER_COUNT:
+		if spots.is_empty():
+			break
+		var kind := MonsterData.pick("maze", rng)
+		if kind == "orc":
+			orcs += 1
+			if orcs > ORC_CAP:
+				kind = "goblin"
+		var idx := rng.randi_range(0, spots.size() - 1)
+		var pos := spots[idx]
+		spots.remove_at(idx)
+		Enemy.spawn(self, kind, pos, player, rng)
+
+
 func _process(_delta: float) -> void:
 	if timer == null:
 		return
+	var carried := "   Loot %dg" % GameState.run_gold
 	if timer.collapsing:
-		_clock.text = "COLLAPSE!   HP %d/%d" % [GameState.hp, GameState.max_hp]
-		_tint.color.a = 0.18 + 0.07 * sin(Time.get_ticks_msec() / 150.0)
+		_clock.text = "THE CAVE COLLAPSES   %d   HP %d/%d%s" % [
+			int(ceil(timer.doom_left)), GameState.hp, GameState.max_hp, carried]
+		# the panic grows as the last seconds run out: the red gets stronger and pulses faster
+		var urgency := 1.0 - timer.doom_left / ExpeditionTimer.DOOM_DELAY
+		_tint.color.a = (0.26 + 0.14 * urgency) + (0.07 + 0.05 * urgency) * sin(Time.get_ticks_msec() / (140.0 - 70.0 * urgency))   # tops out near 0.5 so the death animation stays visible
+	elif timer.warning:
+		# the last 10 s: red clock, and a red edge that pulses once per second
+		_clock.text = "%s   HP %d/%d%s   Exit %s" % [
+			timer.clock_text(), GameState.hp, GameState.max_hp, carried, _portal_status()]
+		_tint.color.a = 0.10 + 0.06 * sin(Time.get_ticks_msec() / 160.0)
+		var s := int(ceil(timer.time_left))
+		if s != _last_beep:                                    # one tick per second while the clock is red
+			_last_beep = s
+			AudioManager.play("skill_ready", -4.0)
 	else:
-		_clock.text = "%s   HP %d/%d   Torch %d" % [
-			timer.clock_text(), GameState.hp, GameState.max_hp, GameState.torch_radius]
+		_clock.text = "%s   HP %d/%d%s   Exit %s" % [
+			timer.clock_text(), GameState.hp, GameState.max_hp, carried, _portal_status()]
+	if not portals.is_empty() and not _ended:
+		var open_now := not timer.collapsing and timer.time_left <= ExitPortal.OPEN_AT_LEFT
+		for p in portals:
+			p.set_open(open_now)
+			if p.check_enter(player.global_position):
+				break
+		_collect_crystals()
 
 
+func _portal_status() -> String:
+	var n := portals.size()
+	var label := "%d exit%s" % [n, "" if n == 1 else "s"]
+	if not portals.is_empty() and portals[0].is_open:
+		return "OPEN (%s)" % label
+	var wait := int(ceil(timer.time_left - ExitPortal.OPEN_AT_LEFT))
+	return "%s, open in %ds" % [label, maxi(0, wait)]
+
+
+var _last_beep := -1
+
+
+## 10 s left: the clock turns red (the screen edge starts pulsing in _process).
+func _on_warning_started() -> void:
+	_clock.add_theme_color_override("font_color", Color("ff4455"))
+	AudioManager.play("collapse_tick", -2.0)
+
+
+## 0:00: the roof comes down. Every exit seals, the screen shakes and rumbles. The player has DOOM_DELAY seconds
+## left, and can still fight, but there is no way out any more.
 func _on_collapse_started() -> void:
 	_clock.add_theme_color_override("font_color", Color("ff4455"))
+	for p in portals:
+		p.set_open(false)          # every way out seals when the cave collapses
+	AudioManager.play("boss_slam", -2.0)
+	AudioManager.play("collapse_tick")
+	if player != null and player.combat != null:
+		player.combat._shake(7.0, ExpeditionTimer.DOOM_DELAY)   # rumble for the whole grace period
 
 
-## Provisional: CP4 (combat) owns real death handling. Until then, death returns to the Hub.
+## Grace period over: the cave kills the player through the normal death, so the death animation plays.
+## It overrides everything (Roar guard, dodge, even full HP): the collapse is not an enemy hit.
+func _on_doom() -> void:
+	if _ended or player == null or player.dead:
+		return
+	player.die_now()
+
+
+## Left through the portal (survived) or died. Survivors keep what they carried; the dead lose it.
+func _end_run(survived: bool) -> void:
+	if _ended:
+		return
+	_ended = true
+	timer.stop()
+	var carried := GameState.run_gold
+	if survived:
+		GameState.gold += carried
+		GameState.floors_cleared += 1
+	GameState.last_run = {"survived": survived, "gold": carried if survived else 0, "lost": 0 if survived else carried}
+	GameState.run_gold = 0
+	GameState.save()
+	await get_tree().create_timer(0.6 if survived else 1.4).timeout
+	get_tree().change_scene_to_file("res://scenes/run_result.tscn")
+
+
 func _on_player_died() -> void:
-	get_tree().change_scene_to_file("res://scenes/hub.tscn")
+	_end_run(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") and not _ended:
+		GameState.run_gold = 0      # giving up forfeits the loot
 		get_tree().change_scene_to_file("res://scenes/hub.tscn")

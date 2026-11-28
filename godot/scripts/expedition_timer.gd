@@ -1,27 +1,34 @@
 class_name ExpeditionTimer
 extends Node
-## 120 s expedition clock. After 0:00 the cave collapses: COLLAPSE_DAMAGE every COLLAPSE_INTERVAL
-## seconds until stop() is called (exit portal) or the player dies. Damage goes straight to
-## GameState.hp; what happens at 0 HP is owned by combat (CP4), so we only emit `player_died`.
+## 120 s expedition clock, in three beats:
+##   1. WARNING  the last WARNING_AT seconds: the clock and screen turn red (`warning` is true, `warning_started`).
+##   2. COLLAPSE at 0:00 the cave collapses and every exit seals (`collapse_started`).
+##   3. DOOM     DOOM_DELAY seconds later the collapse kills the player (`doom` signal; the floor plays the
+##               real death animation). Reaching an open exit before 0:00 is the only way out.
+## `doom_left` counts the grace seconds down for the HUD. stop() freezes everything (exit taken).
 
+signal warning_started
 signal collapse_started
-signal collapse_hit(damage: int)
-signal player_died
+signal doom                       # the grace period ran out: kill the player now
 
 const DURATION := 120.0           # tuning knobs, later in data/floors.gd
-const COLLAPSE_DAMAGE := 5
-const COLLAPSE_INTERVAL := 2.0
+const WARNING_AT := 10.0          # the last 10 s are red
+const DOOM_DELAY := 5.0           # seconds between the collapse and the death
 
 var time_left := DURATION
 var collapsing := false
+var warning := false
+var doom_left := DOOM_DELAY
 var running := false
-var _hit_clock := 0.0
+var _doomed := false
 
 
 func start() -> void:
 	time_left = DURATION
 	collapsing = false
-	_hit_clock = 0.0
+	warning = false
+	doom_left = DOOM_DELAY
+	_doomed = false
 	running = true
 
 
@@ -39,20 +46,21 @@ func advance(delta: float) -> void:
 		return
 	if not collapsing:
 		time_left = maxf(0.0, time_left - delta)
+		if not warning and time_left <= WARNING_AT:
+			warning = true
+			warning_started.emit()
 		if time_left > 0.0:
 			return
 		collapsing = true
-		_hit_clock = 0.0
 		collapse_started.emit()
 		return
-	_hit_clock += delta
-	while _hit_clock >= COLLAPSE_INTERVAL and running:
-		_hit_clock -= COLLAPSE_INTERVAL
-		GameState.hp = maxi(0, GameState.hp - COLLAPSE_DAMAGE)
-		collapse_hit.emit(COLLAPSE_DAMAGE)
-		if GameState.hp <= 0:
-			running = false
-			player_died.emit()
+	if _doomed:
+		return
+	doom_left = maxf(0.0, doom_left - delta)
+	if doom_left <= 0.0:
+		_doomed = true
+		running = false
+		doom.emit()
 
 
 func clock_text() -> String:

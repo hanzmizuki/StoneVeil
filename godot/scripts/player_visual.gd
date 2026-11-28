@@ -9,7 +9,8 @@ extends Node2D
 ##   play_death()                fall over, stays down (emits died when finished)
 ##   revive()                    back to idle
 ##   set_character("human"|"elf"|"barbarian")   player characters (remembered across scenes)
-##   set_character("goblin"|"orc"|"werewolf")    monsters: same API, cut by tools/slice_monster_sheets.py
+##   set_character("goblin"|"orc"|"werewolf")    monsters: same API (goblin: slice_char_sheets.py,
+##                                               orc/werewolf: slice_monster_sheets.py)
 ##
 ## Works under any CharacterBody2D: it reads the parent's `velocity` for walk/idle and, if the parent has
 ## a `facing` Vector2 (the Player does), turns toward it; otherwise it turns toward where it's moving.
@@ -85,16 +86,12 @@ const BARBARIAN_ANIMS := {
 # the blue slash is the knight's; the barbarian's swing trail is drawn in his own frames)
 # Monsters (same pack scale as the knight, drawn at 0.5x): goblin is small, orc and werewolf are big.
 const GOBLIN_ANIMS := {
-	"idle": [6, 6.0, true],
-	"idle2": [5, 6.0, true],
-	"walk": [8, 12.0, true],
-	"run": [7, 14.0, true],
-	"attack": [6, 14.0, false],     # knife stab, lands on frame 4
-	"attack2": [6, 14.0, false],
-	"attack3": [6, 14.0, false],
-	"jump": [8, 12.0, false],
-	"hurt": [3, 10.0, false],
-	"death": [4, 8.0, false],
+	"idle": [4, 6.0, true],
+	"walk": [4, 9.0, true],
+	"telegraph": [3, 5.0, false],    # wind-up before the stab: 3 frames over ~0.6 s (CP5 warning)
+	"attack": [4, 14.0, false, [1.0, 1.2, 1.0, 1.4]],   # knife slash, lands on frame 1
+	"hurt": [2, 8.0, false],
+	"death": [4, 7.0, false, [1.0, 1.0, 1.0, 1.6]],
 }
 const ORC_ANIMS := {
 	"idle": [7, 6.0, true],
@@ -125,7 +122,7 @@ const LOOKS := {
 	"human": {"anims": KNIGHT_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 2, "slash": 1.0},  # ~48 px
 	"elf": {"anims": ELF_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0},     # ~46 px, arrow leaves on frame 4
 	"barbarian": {"anims": BARBARIAN_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0},   # ~56 px, bigger
-	"goblin": {"anims": GOBLIN_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0, "steps": false},
+	"goblin": {"anims": GOBLIN_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 1, "slash": 0.0, "steps": false},
 	"orc": {"anims": ORC_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 3, "slash": 0.0, "steps": false},
 	"werewolf": {"anims": WEREWOLF_ANIMS, "scale": 0.5, "feet": 1.0, "hit_frame": 4, "slash": 0.0, "steps": false},
 }

@@ -1,6 +1,6 @@
-"""Cuts the barbarian and elf sprite sheets (art_source/<char>_sheet.png) into the game's animation strips.
+"""Cuts the barbarian, elf and goblin sprite sheets (art_source/<char>_sheet.png) into the game's animation strips.
 
-Run:  python tools/slice_char_sheets.py [barbarian|elf] [preview_dir]     (no name = both)
+Run:  python tools/slice_char_sheets.py [barbarian|elf|goblin] [preview_dir]     (no name = both)
 High-detail mode: frames are cut at 2x their world size and the game draws them at 0.5x, so under the
 2x camera one sprite pixel = one screen pixel (twice the detail of the floor tiles, still razor sharp).
 Writes godot/assets/sprites/<char>_<anim>.png   one strip per animation, every frame the same size,
@@ -54,6 +54,23 @@ CHARS = {
             "attack": [("overhead", 0), ("overhead", 1), ("overhead", 2), ("attack2", 2), ("attack2", 3), ("attack2", 4)],
         },
         "skip": {"overhead"},
+    },
+    "goblin": {
+        "bg": (80, 93, 99),
+        "ref": (2752, 1536),
+        "scale": 0.36,   # ~195 px tall on the sheet -> ~70 px: drawn at 0.5x = ~35 px, smaller than the knight
+        "colors": 40,
+        "anims": {
+            "idle": (4, (470, 40, 1560, 265)),
+            "walk": (4, (470, 270, 1560, 505)),
+            "telegraph": (3, (470, 512, 1460, 745)),   # wind-up before the stab (CP5 0.6 s warning)
+            "attack": (4, (470, 750, 1900, 998)),
+            "hurt": (2, (470, 1010, 1100, 1245)),
+            "row_death": (5, (470, 1246, 2620, 1525)),
+        },
+        # the 4th death pose (kneeling, knife up) reads like getting back up, so it's left out
+        "combos": {"death": [("row_death", 0), ("row_death", 1), ("row_death", 2), ("row_death", 4)]},
+        "skip": {"row_death"},
     },
     "elf": {
         "bg": (80, 92, 96),

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwdffy4jaooe6"
-path="res://.godot/imported/goblin_idle2.png-1f6b82e182a9e7ede0f394ab3e4116bb.ctex"
+uid="uid://b1qslo75nm7ky"
+path="res://.godot/imported/floor1_concept.png-78cdfdcc10e1cb15fc3cc605b1a97b79.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/goblin_idle2.png"
-dest_files=["res://.godot/imported/goblin_idle2.png-1f6b82e182a9e7ede0f394ab3e4116bb.ctex"]
+source_file="res://assets/design/floor1_concept.png"
+dest_files=["res://.godot/imported/floor1_concept.png-78cdfdcc10e1cb15fc3cc605b1a97b79.ctex"]
 
 [params]
 

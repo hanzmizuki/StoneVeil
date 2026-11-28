@@ -38,8 +38,12 @@ var _guard_left := 0.0
 var _swing_dir := Vector2.RIGHT
 
 
+var _race: Dictionary = {}
+
+
 func _ready() -> void:
 	_player = get_parent() as Player
+	_race = Races.get_race(GameState.race)   # light attack comes from data/races.gd
 	_player.visual.attack_hit.connect(_on_swing_landed)
 
 
@@ -55,22 +59,24 @@ func _unhandled_input(event: InputEvent) -> void:
 			light_attack()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			roar()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_Q:
+		_player.racial.use_active()    # the racial skill (Surge / Aura Burst / Shadow Veil)
 
 
 ## Returns false while the cooldown is running.
 func light_attack() -> bool:
-	if _light_left > 0.0:
+	if _light_left > 0.0 or _player.dead:
 		return false
-	_light_left = LIGHT_COOLDOWN
+	_light_left = float(_race.get("cooldown", LIGHT_COOLDOWN)) * maxf(0.4, 1.0 - RacialSystem.stat("cooldown"))
 	_swing_dir = _player.facing
-	_player.visual.play_attack(_swing_dir, LIGHT_ANIM, LIGHT_HIT_FRAME)
+	_player.visual.play_attack(_swing_dir, str(_race.get("anim", LIGHT_ANIM)), int(_race.get("hit_frame", LIGHT_HIT_FRAME)))
 	light_started.emit()
 	return true
 
 
 ## Returns false while the cooldown is running.
 func roar() -> bool:
-	if _roar_left > 0.0:
+	if _roar_left > 0.0 or _player.dead:
 		return false
 	_roar_left = ROAR_COOLDOWN
 	_guard_left = ROAR_GUARD_TIME
@@ -98,20 +104,41 @@ func is_guarding() -> bool:
 	return _guard_left > 0.0
 
 
-## Multiply incoming damage by this.
+## Multiply incoming damage by this: the Roar guard, tattoos / Iron Will, and the Surge buff.
 func damage_multiplier() -> float:
-	return ROAR_GUARD_MULT if _guard_left > 0.0 else 1.0
+	var m := ROAR_GUARD_MULT if _guard_left > 0.0 else 1.0
+	m *= maxf(0.2, 1.0 - RacialSystem.stat("damage_taken") - _player.racial.buff("damage_taken"))
+	return m
+
+
+## Outgoing damage multiplier: race x traits x active buff (Surge).
+func outgoing_multiplier() -> float:
+	return float(_race.get("damage", 1.0)) * (1.0 + RacialSystem.stat("damage") + _player.racial.buff("damage"))
 
 
 func _on_swing_landed() -> void:
+	var dmg := LIGHT_DAMAGE * outgoing_multiplier()
+	if _race.get("attack", "melee") == "ranged":
+		var crit: float = _player.racial.consume_crit()          # Shadow Veil: the next arrow hits harder
+		var arrow_mult := 1.0 + RacialSystem.stat("arrow_damage")
+		var pierce := 1 if GameState.trait_level("spirit_arrow") >= 2 else 0
+		Arrow.fire(_player.get_parent(), _player.global_position, _swing_dir, dmg * arrow_mult * crit,
+				LIGHT_KNOCKBACK, float(_race.get("reach", 260.0)), RacialSystem.stat("poison"), pierce, crit > 1.0)
+		AudioManager.play("spit", -4.0)
+		return
 	var half_arc := deg_to_rad(LIGHT_ARC_DEG) / 2.0
+	var reach := float(_race.get("reach", LIGHT_REACH))
 	for e in get_tree().get_nodes_in_group("enemies"):
 		var enemy := e as Node2D
 		if enemy == null:
 			continue
 		var to_enemy := enemy.global_position - _player.global_position
-		if to_enemy.length() <= LIGHT_REACH and absf(_swing_dir.angle_to(to_enemy)) <= half_arc:
-			_hit(enemy, LIGHT_DAMAGE, LIGHT_KNOCKBACK)
+		if to_enemy.length() <= reach and absf(_swing_dir.angle_to(to_enemy)) <= half_arc:
+			_hit(enemy, dmg, LIGHT_KNOCKBACK)
+	# Human: Aura Blade throws a piercing slash of aura along the swing
+	var aura := RacialSystem.stat("aura_wave")
+	if aura > 0.0:
+		AuraWave.fire(_player.get_parent(), _player.global_position, _swing_dir, dmg * aura)
 
 
 ## Quick camera shake (works with whichever Camera2D is active).
@@ -129,4 +156,8 @@ func _shake(strength: float, time: float) -> void:
 func _hit(enemy: Node2D, damage: float, knockback: float) -> void:
 	if enemy.has_method("apply_hit"):
 		enemy.apply_hit(damage, _player.global_position, knockback)
+	# Barbarian: War Tattoo life steal (only from damage actually dealt, never from the Roar's zero damage)
+	var steal := RacialSystem.stat("lifesteal")
+	if steal > 0.0 and damage > 0.0:
+		GameState.hp = mini(GameState.max_hp, GameState.hp + maxi(1, roundi(damage * steal)))
 	hit_landed.emit(enemy)
