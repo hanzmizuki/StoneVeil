@@ -233,11 +233,11 @@ func _refresh() -> void:
 	var root := int(t.get("branch", -1)) == -1
 	_card_name.text = str(t["name"])
 	if root:
-		_card_meta.text = "Ultimate  -  key Q  -  Lv %d/%d" % [lvl, int(t["max"])]
+		_card_meta.text = "Ultimate  -  key %s  -  Lv %d/%d" % [Keys.label(KEY_Q), lvl, int(t["max"])]
 	else:
 		var br: Dictionary = Traits.BRANCHES[_race][int(t["branch"])]
 		_card_meta.text = "%s  -  Tier %s" % [str(br["name"]), ["", "I", "II", "III"][int(t["tier"])]]
-	_card_desc.text = str(t["desc"])
+	_card_desc.text = str(t["desc"]).replace("[Q]", "[%s]" % Keys.label(KEY_Q))   # data says [Q]; show the player's own key
 	var cost := Traits.next_cost(_race, _selected, lvl)
 	var state := _state(_selected)
 	if cost < 0:
@@ -342,7 +342,7 @@ func _node(c: Control, id: String) -> void:
 	c.draw_arc(p, r - 5.0, 0.0, TAU, 48, Color(_col if learned else DIM, 0.9 if learned else 0.5), 2.0, true)
 	if id == _selected:
 		c.draw_arc(p, r + 7.0, 0.0, TAU, 48, Color(1.0, 0.9, 0.55, 0.85), 2.0, true)
-	var glyph: String = "Q" if root else ["", "I", "II", "III"][int(t["tier"])]
+	var glyph: String = Keys.label(KEY_Q) if root else ["", "I", "II", "III"][int(t["tier"])]
 	var gcol := _col.lightened(0.5) if learned else (TEXT if state == "available" else Color("6b7387"))
 	_text(c, glyph, p + Vector2(0, 9), 26 if root else 22, gcol, true)
 	if root:

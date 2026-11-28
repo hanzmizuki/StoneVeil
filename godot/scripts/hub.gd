@@ -200,7 +200,10 @@ func _build_ui() -> void:
 	_tree.closed.connect(_on_panel_closed)
 	_tree.changed.connect(func() -> void: _hud.refresh())
 	var hint := Label.new()
-	hint.text = "WASD walk    F interact    Tab bag    M mute"
+	var set_hint := func() -> void:
+		hint.text = "%s walk    %s interact    Tab bag    %s mute" % [Keys.movement_label(), Keys.label(KEY_F), Keys.label(KEY_M)]
+	set_hint.call()
+	Keys.labels_changed.connect(set_hint)
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.add_theme_color_override("font_color", Color(0.7, 0.78, 0.95, 0.7))
 	hint.position = Vector2(16, 690)
@@ -399,7 +402,7 @@ func _process(delta: float) -> void:
 		_talk_left -= delta
 		_prompt.text = _talk
 	else:
-		_prompt.text = "[F]  %s" % _near["name"] if not _near.is_empty() else ""
+		_prompt.text = "[%s]  %s" % [Keys.label(KEY_F), _near["name"]] if not _near.is_empty() else ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -410,7 +413,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_any()
 			get_viewport().set_input_as_handled()
 		return                                                      # Esc on the map does nothing (no pause menu)
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F:
+	if Keys.pressed(event, KEY_F):
 		if _any_open() or _near.is_empty():
 			return
 		_interact(_near)

@@ -99,7 +99,7 @@ func _make_music_player() -> AudioStreamPlayer:
 
 ## Browsers block audio until the user interacts; the first click/key unlocks it.
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+	if Keys.pressed(event, KEY_M):
 		set_muted(not GameState.muted)
 		return
 	if _unlocked:

@@ -5,6 +5,7 @@ extends Node2D
 ## Combat asks this node: guard_multiplier(), speed_penalty(), take_riposte(), take_special_arrow().
 
 const BAR_LAYER := 20
+const _KEY_FOR := {"E": KEY_E, "R": KEY_R, "Q": KEY_Q}   # skill slot -> key position (see Keys)
 const SLOT := 64.0
 
 var _player: Player
@@ -163,7 +164,7 @@ func _build_bar() -> void:
 		shade.size = Vector2(SLOT - 4, 0)
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p.add_child(shade)
-		var key_l := _lbl(p, k, 15, Color("ffe28a"), Vector2(7, 2))         # key in the corner
+		var key_l := _lbl(p, Keys.label(_KEY_FOR[k]), 15, Color("ffe28a"), Vector2(7, 2))   # key in the corner (as printed on the player's keyboard)
 		key_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var cd_l := _lbl(p, "", 22, Color.WHITE, Vector2(0, 12))             # cooldown big in the middle
 		var name_l := _lbl(p, "", 10, Color("c8d6ee"), Vector2(0, 44))       # name along the bottom

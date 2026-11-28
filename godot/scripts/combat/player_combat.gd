@@ -62,14 +62,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			light_attack()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			roar()
-	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_Q:
-				_player.racial.use_active()     # the ultimate (root of the trait tree)
-			KEY_E:
-				_player.skills.cast("E")
-			KEY_R:
-				_player.skills.cast("R")
+	elif event is InputEventKey:
+		# Keys are matched by position (Keys autoload), so Dvorak/Colemak/AZERTY players get the same hand shape.
+		if Keys.pressed(event, KEY_Q):
+			_player.racial.use_active()     # the ultimate (root of the trait tree)
+		elif Keys.pressed(event, KEY_E):
+			_player.skills.cast("E")
+		elif Keys.pressed(event, KEY_R):
+			_player.skills.cast("R")
 
 
 ## Returns false while the cooldown is running.

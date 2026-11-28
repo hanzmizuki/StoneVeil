@@ -120,10 +120,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().change_scene_to_file("res://scenes/hub.tscn")
 	# LMB / RMB are handled by PlayerCombat. These keys are animation preview only.
 	if event is InputEventKey and event.pressed and not event.echo:
+		if Keys.pressed(event, KEY_H): _player.visual.play_hurt()
+		elif Keys.pressed(event, KEY_K): _player.visual.play_death()
+		elif Keys.pressed(event, KEY_R): _player.visual.revive()
 		match event.keycode:
-			KEY_H: _player.visual.play_hurt()
-			KEY_K: _player.visual.play_death()
-			KEY_R: _player.visual.revive()
 			KEY_1: _player.visual.set_character("human")
 			KEY_2: _player.visual.set_character("elf")
 			KEY_3: _player.visual.set_character("barbarian")
