@@ -56,9 +56,63 @@ func _draw() -> void:
 		draw_texture_rect_region(SHEET, Rect2(t * TILE, Vector2(TILE, TILE)), FLOOR_SRC)
 	for t: Vector2i in maze.wall_tiles:
 		draw_texture_rect_region(SHEET, Rect2(t * TILE, Vector2(TILE, TILE)), WALL_SRC)
+	_draw_wall_edges()
 	# Placeholder Exit Portal marker (the real portal appears after the boss, CP9).
 	draw_circle(portal_position(), 14.0, Color("7a4dff"))
 	draw_circle(portal_position(), 6.0, Color("d6c4ff"))
+
+
+## Wall edge auto-tiling: every wall side that touches floor gets a dark outline plus a lighter rim
+## (colours sampled from walls_floor.png's own wall block), inner corners get a notch, and the floor
+## below a wall gets a soft shadow. Drawn once (queue_redraw), so it costs nothing per frame.
+const EDGE_OUTLINE := Color("13121c")
+const EDGE_RIM := Color("34344a")
+const EDGE_OUTLINE_W := 2.0
+const EDGE_RIM_W := 3.0
+const WALL_SHADOW := Color(0.0, 0.0, 0.05, 0.30)
+const WALL_SHADOW_H := 10.0
+const SIDES: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]
+
+
+func _draw_wall_edges() -> void:
+	var f := float(TILE)
+	for t: Vector2i in maze.wall_tiles:
+		var o := Vector2(t * TILE)
+		for d in SIDES:
+			if not maze.floor_tiles.has(t + d):
+				continue
+			var outline: Rect2
+			var rim: Rect2
+			match d:
+				Vector2i.UP:
+					outline = Rect2(o.x, o.y, f, EDGE_OUTLINE_W)
+					rim = Rect2(o.x, o.y + EDGE_OUTLINE_W, f, EDGE_RIM_W)
+				Vector2i.DOWN:
+					outline = Rect2(o.x, o.y + f - EDGE_OUTLINE_W, f, EDGE_OUTLINE_W)
+					rim = Rect2(o.x, o.y + f - EDGE_OUTLINE_W - EDGE_RIM_W, f, EDGE_RIM_W)
+				Vector2i.LEFT:
+					outline = Rect2(o.x, o.y, EDGE_OUTLINE_W, f)
+					rim = Rect2(o.x + EDGE_OUTLINE_W, o.y, EDGE_RIM_W, f)
+				_:
+					outline = Rect2(o.x + f - EDGE_OUTLINE_W, o.y, EDGE_OUTLINE_W, f)
+					rim = Rect2(o.x + f - EDGE_OUTLINE_W - EDGE_RIM_W, o.y, EDGE_RIM_W, f)
+			draw_rect(rim, EDGE_RIM)
+			draw_rect(outline, EDGE_OUTLINE)
+		# inner corner notch: wall on both sides but floor on the diagonal
+		for dx in [-1, 1]:
+			for dy in [-1, 1]:
+				var diag := t + Vector2i(dx, dy)
+				if maze.floor_tiles.has(diag) and maze.wall_tiles.has(t + Vector2i(dx, 0)) and maze.wall_tiles.has(t + Vector2i(0, dy)):
+					var cx := o.x if dx < 0 else o.x + f - EDGE_OUTLINE_W
+					var cy := o.y if dy < 0 else o.y + f - EDGE_OUTLINE_W
+					draw_rect(Rect2(cx, cy, EDGE_OUTLINE_W, EDGE_OUTLINE_W), EDGE_OUTLINE)
+	# soft shadow on the floor directly below a wall (light comes from the torch above)
+	for t: Vector2i in maze.floor_tiles:
+		if maze.wall_tiles.has(t + Vector2i.UP):
+			var o := Vector2(t * TILE)
+			for i in 3:
+				var h := WALL_SHADOW_H * (3 - i) / 3.0
+				draw_rect(Rect2(o.x, o.y, f, h), Color(WALL_SHADOW.r, WALL_SHADOW.g, WALL_SHADOW.b, WALL_SHADOW.a / 3.0))
 
 
 ## Merge each horizontal run of wall tiles into one rectangle, so the web build
@@ -133,7 +187,9 @@ func _build_timer_and_hud() -> void:
 	timer = ExpeditionTimer.new()
 	add_child(timer)
 	timer.collapse_started.connect(_on_collapse_started)
+	timer.collapse_hit.connect(func(_dmg: int) -> void: AudioManager.play("collapse_tick"))
 	timer.player_died.connect(_on_player_died)
+	AudioManager.start_ambient()
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)

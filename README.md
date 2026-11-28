@@ -33,7 +33,7 @@ Checkpoints are tracked in [`docs/CHECKPOINTS.md`](docs/CHECKPOINTS.md).
 |---|---|
 | Title, Hub (tax, heal, torch), Game Over, save/continue | Done |
 | Player movement and wall collision | Done |
-| Seeded cross-shaped maze, Floor 1 scene | Done (wall edge tiling still to do) |
+| Seeded cross-shaped maze, Floor 1 scene | Done (wall edge outlines and floor shadows included) |
 | Fog of war, torch, 120 s collapse timer, crystal glows | Done |
 | Web deploy to GitHub Pages | Done |
 | Combat, enemies, loot and Essences, boss | Not started |
