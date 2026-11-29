@@ -84,7 +84,8 @@ func _ready() -> void:
 			s = s.duplicate() as AudioStreamWAV  # don't change the shared resource
 			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			s.loop_begin = 0
-			s.loop_end = s.data.size() / 2  # mono 16-bit: 2 bytes per sample
+			# Count frames from the length, not data bytes: the WAVs are imported QOA-compressed.
+			s.loop_end = int(s.get_length() * s.mix_rate)
 			_track_streams[name] = s
 	set_muted(GameState.muted)
 
